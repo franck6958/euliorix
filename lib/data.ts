@@ -1,0 +1,385 @@
+// Tout le contenu éditable du site est réuni ici.
+// Modifier un texte, un prix ou une réalisation = modifier ce fichier.
+
+export const site = {
+  name: "Euliorix",
+  url: "https://euliorix.com",
+  tagline: "Du code qui prend vie.",
+  description:
+    "Euliorix conçoit et développe vos sites web, applications web et mobiles : fiables, clairs et utiles. Prix affichés, délais tenus, sans jargon.",
+  phone: "+237 640 633 308",
+  phoneRaw: "237640633308",
+  email: "contact@euliorix.com",
+  // À COMPLÉTER : ville
+  city: "Cameroun",
+  hours: "Réponse sous 24 h ouvrées, du lundi au samedi",
+  whatsappMessage: "Bonjour Euliorix, j'ai un projet dont j'aimerais vous parler.",
+  // À COMPLÉTER : liens des réseaux sociaux
+  socials: [] as { label: string; href: string }[],
+};
+
+export const whatsappUrl = (msg = site.whatsappMessage) =>
+  `https://wa.me/${site.phoneRaw}?text=${encodeURIComponent(msg)}`;
+
+export const nav = [
+  { href: "/services", label: "Services" },
+  { href: "/offres", label: "Offres et tarifs" },
+  { href: "/realisations", label: "Réalisations" },
+  { href: "/a-propos", label: "À propos" },
+];
+
+export type IconName =
+  | "analyse"
+  | "web"
+  | "mobile"
+  | "design"
+  | "securite"
+  | "communication"
+  | "precision"
+  | "transparence"
+  | "creativite"
+  | "fiabilite";
+
+export const services: {
+  slug: string;
+  icon: IconName;
+  tag: string;
+  title: string;
+  short: string;
+  what: string;
+  forWho: string;
+  benefits: string[];
+  example?: string;
+}[] = [
+  {
+    slug: "analyse-conception",
+    icon: "analyse",
+    tag: "<analyse />",
+    title: "Analyse et conception de projets logiciels",
+    short: "On transforme votre idée en plan clair, avant d'écrire la moindre ligne de code.",
+    what:
+      "Nous écoutons votre besoin, posons les bonnes questions et rédigeons un cahier des charges accompagné de maquettes. Vous savez exactement ce qui sera construit, pour quel prix et en combien de temps.",
+    forWho: "Les porteurs de projet qui ont une idée mais ne savent pas par où commencer, et les entreprises qui veulent cadrer un projet avant de se lancer.",
+    benefits: [
+      "Un cahier des charges clair, sans jargon",
+      "Des maquettes pour visualiser le produit avant de le construire",
+      "Un budget et un planning réalistes",
+      "Moins de mauvaises surprises en cours de route",
+    ],
+  },
+  {
+    slug: "sites-web",
+    icon: "web",
+    tag: "<web />",
+    title: "Conception de sites web",
+    short: "Sites vitrines, sites dynamiques et boutiques en ligne, rapides et bien référencés.",
+    what:
+      "Nous créons des sites modernes qui présentent votre activité, rassurent vos visiteurs et les transforment en clients. Chaque site s'adapte au téléphone, à la tablette et à l'ordinateur.",
+    forWho: "Les entrepreneurs, PME, artisans, auteurs et marques qui veulent une présence en ligne sérieuse.",
+    benefits: [
+      "Un design à vos couleurs, pensé pour vos clients",
+      "Un site rapide, même sur une connexion mobile",
+      "Un référencement Google soigné dès le départ",
+      "Un espace d'administration pour modifier vos contenus",
+    ],
+    example: "Placo Pro 237 : un site vitrine qui met en avant le savoir-faire d'une entreprise du bâtiment.",
+  },
+  {
+    slug: "applications",
+    icon: "mobile",
+    tag: "<mobile />",
+    title: "Conception d'applications web et mobiles",
+    short: "Des applications sur mesure, du backend jusqu'à la publication sur les stores.",
+    what:
+      "Nous concevons et développons des applications web et mobiles (Android et iOS) adaptées à votre métier : gestion, réservation, vente, suivi… Nous nous occupons de tout, jusqu'à la mise en ligne.",
+    forWho: "Les startups qui veulent lancer un produit solide, et les entreprises qui veulent digitaliser leurs processus.",
+    benefits: [
+      "Une application stable, testée et documentée",
+      "Une interface simple, pensée pour vos utilisateurs",
+      "Une publication sur Google Play et l'App Store",
+      "Un accompagnement après la livraison",
+    ],
+  },
+  {
+    slug: "design-graphique",
+    icon: "design",
+    tag: "{ design }",
+    title: "Design graphique",
+    short: "Logo, identité visuelle et supports qui donnent envie de vous faire confiance.",
+    what:
+      "Nous créons votre logo, votre charte graphique et vos supports de communication (cartes de visite, flyers, visuels pour les réseaux sociaux), avec une identité cohérente partout.",
+    forWho: "Les marques qui se lancent ou qui veulent rafraîchir leur image.",
+    benefits: [
+      "Un logo unique et facile à reconnaître",
+      "Une charte graphique simple à appliquer",
+      "Des fichiers prêts pour le web et l'impression",
+    ],
+  },
+  {
+    slug: "securisation",
+    icon: "securite",
+    tag: "{ sécurité }",
+    title: "Sécurisation des applications",
+    short: "On cherche les failles avant les autres, et on les corrige.",
+    what:
+      "Nous auditons votre site ou votre application, identifions les failles de sécurité, les corrigeons et vous remettons des recommandations claires pour rester protégé dans le temps.",
+    forWho: "Les entreprises qui manipulent des données clients, des paiements ou des informations sensibles.",
+    benefits: [
+      "Un rapport d'audit compréhensible",
+      "La correction des failles identifiées",
+      "Des recommandations concrètes pour la suite",
+    ],
+  },
+  {
+    slug: "communication-digitale",
+    icon: "communication",
+    tag: "<social />",
+    title: "Communication digitale",
+    short: "Des réseaux sociaux animés, réguliers et à votre image.",
+    what:
+      "Nous créons et animons vos pages sur les réseaux sociaux : calendrier de publications, visuels, textes, et suivi des résultats chaque mois.",
+    forWho: "Les entreprises qui veulent être visibles en ligne sans y passer leurs journées.",
+    benefits: [
+      "Un calendrier de publications régulier",
+      "Des visuels cohérents avec votre identité",
+      "Un bilan mensuel simple à lire",
+    ],
+  },
+];
+
+export const values: { icon: IconName; title: string; text: string; story: string }[] = [
+  {
+    icon: "precision",
+    title: "Précision",
+    text: "Un code propre, testé, documenté. Chaque détail compte.",
+    story: "Avant chaque livraison, nous testons le site sur téléphone, tablette et ordinateur, page par page.",
+  },
+  {
+    icon: "transparence",
+    title: "Transparence",
+    text: "Des étapes claires, des délais tenus, des échanges sans jargon.",
+    story: "Nos prix sont affichés sur ce site : vous savez combien coûte votre projet avant de nous écrire.",
+  },
+  {
+    icon: "creativite",
+    title: "Créativité",
+    text: "Des interfaces pensées pour l'utilisateur, pas seulement fonctionnelles.",
+    story: "Chaque site que nous réalisons a sa propre identité : un site d'auteure ne ressemble pas à une boutique en ligne.",
+  },
+  {
+    icon: "fiabilite",
+    title: "Fiabilité",
+    text: "Des applications stables, sécurisées et maintenues dans le temps.",
+    story: "Après la mise en ligne, nous restons disponibles : mises à jour, sauvegardes et assistance.",
+  },
+];
+
+export const steps = [
+  { title: "On vous écoute", text: "Un appel ou un message WhatsApp pour comprendre votre activité, vos clients et votre budget. Vous repartez déjà avec des conseils." },
+  { title: "On conçoit", text: "Nous dessinons les maquettes de vos pages. Vous les voyez, vous les commentez, nous ajustons." },
+  { title: "On développe", text: "Nous construisons votre site ou votre application, et vous montrons l'avancement à chaque étape importante." },
+  { title: "On lance et on vous accompagne", text: "Mise en ligne, petite formation pour être autonome, et un mois d'assistance pour répondre à vos questions." },
+];
+
+export const offers = [
+  {
+    name: "One Page",
+    price: 80000,
+    delay: "~ 5 à 7 jours",
+    pitch: "Un site d'une seule page, idéal pour se présenter vite et bien.",
+    features: [
+      "1 page défilante (5 à 7 sections)",
+      "Design aux couleurs de votre marque",
+      "Adapté mobile, tablette, ordinateur",
+      "Formulaire de contact + bouton WhatsApp",
+      "Référencement de base (Google)",
+      "Mise en ligne incluse",
+    ],
+    featured: false,
+  },
+  {
+    name: "Site dynamique",
+    price: 120000,
+    delay: "~ 2 à 3 semaines",
+    pitch: "Un site complet que vous pouvez modifier vous-même.",
+    features: [
+      "Jusqu'à 8 pages",
+      "Espace d'administration pour modifier vos textes et images",
+      "Blog ou actualités",
+      "Formulaire de devis avec envoi par e-mail",
+      "Référencement soigné + statistiques de visites",
+      "Mise en ligne + 1 mois de suivi offert",
+    ],
+    featured: true,
+  },
+  {
+    name: "E-commerce",
+    price: 350000,
+    delay: "~ 4 à 6 semaines",
+    pitch: "Une boutique en ligne pour vendre vos produits 24h/24.",
+    features: [
+      "Catalogue de produits, panier, commandes",
+      "Paiement Mobile Money et carte bancaire",
+      "Tableau de bord de gestion des ventes",
+      "Suivi des commandes par e-mail",
+      "Référencement + statistiques",
+      "Formation à la prise en main (1 h)",
+    ],
+    featured: false,
+  },
+];
+
+// Tableau comparatif : [One Page, Site dynamique, E-commerce]
+export const comparison: { label: string; values: (boolean | string)[] }[] = [
+  { label: "Nombre de pages", values: ["1 (5 à 7 sections)", "Jusqu'à 8", "Catalogue complet"] },
+  { label: "Adapté mobile, tablette, ordinateur", values: [true, true, true] },
+  { label: "Design aux couleurs de votre marque", values: [true, true, true] },
+  { label: "Formulaire de contact + WhatsApp", values: [true, true, true] },
+  { label: "Référencement Google", values: ["De base", "Soigné", "Soigné"] },
+  { label: "Espace d'administration", values: [false, true, true] },
+  { label: "Blog ou actualités", values: [false, true, "En option"] },
+  { label: "Statistiques de visites", values: [false, true, true] },
+  { label: "Panier et paiement en ligne", values: [false, false, true] },
+  { label: "Mobile Money et carte bancaire", values: [false, false, true] },
+  { label: "Formation à la prise en main", values: [false, false, "1 h"] },
+  { label: "Suivi après mise en ligne", values: [false, "1 mois offert", false] },
+  { label: "Délai de livraison", values: ["5 à 7 jours", "2 à 3 semaines", "4 à 6 semaines"] },
+];
+
+// PROPOSITIONS À VALIDER
+export const otherServices = [
+  { name: "Analyse et conception d'un projet logiciel", content: "Écoute du besoin, cahier des charges, maquettes", price: "à partir de 40 000 FCFA" },
+  { name: "Application web sur mesure", content: "Conception et développement selon votre besoin", price: "à partir de 500 000 FCFA" },
+  { name: "Application mobile (Android et iOS)", content: "Conception, développement et publication", price: "à partir de 600 000 FCFA" },
+  { name: "Design graphique", content: "Logo, identité visuelle, supports de communication", price: "à partir de 50 000 FCFA" },
+  { name: "Sécurisation d'une application", content: "Audit, correction des failles, recommandations", price: "à partir de 75 000 FCFA" },
+  { name: "Communication digitale", content: "Création et animation de vos réseaux sociaux", price: "60 000 FCFA / mois" },
+  { name: "Maintenance et hébergement", content: "Mises à jour, sauvegardes, assistance", price: "10 000 FCFA / mois" },
+];
+
+export const payment = [
+  "50 % à la commande, le solde à la livraison.",
+  "Paiement par Mobile Money, virement ou espèces.",
+  "Deux séries de modifications incluses.",
+];
+
+export const goodToKnow = [
+  "Prix en FCFA, valables 30 jours.",
+  "Le nom de domaine (adresse du site) est à votre charge, nous vous aidons à l'acheter.",
+  "Un projet particulier ? Nous établissons un devis gratuit.",
+];
+
+export const faq = [
+  {
+    q: "Combien de temps faut-il pour créer mon site ?",
+    a: "Cela dépend de la formule : environ 5 à 7 jours pour un One Page, 2 à 3 semaines pour un site dynamique, 4 à 6 semaines pour une boutique en ligne. Le délai dépend aussi de la rapidité avec laquelle vous nous transmettez vos textes et photos.",
+  },
+  {
+    q: "Est-ce que je pourrai modifier mon site moi-même ?",
+    a: "Oui, avec les formules Site dynamique et E-commerce : vous disposez d'un espace d'administration simple pour changer vos textes, images et produits, sans toucher au code. Nous vous montrons comment faire.",
+  },
+  {
+    q: "Le nom de domaine et l'hébergement sont-ils inclus ?",
+    a: "La mise en ligne est incluse. Le nom de domaine (par exemple monentreprise.com) reste à votre charge, car il vous appartient : nous vous aidons à l'acheter. L'hébergement et la maintenance continus sont proposés à 10 000 FCFA / mois.",
+  },
+  {
+    q: "Comment se passe le paiement ?",
+    a: "50 % à la commande, le solde à la livraison. Vous pouvez payer par Mobile Money, virement ou en espèces.",
+  },
+  {
+    q: "Et si je ne suis pas satisfait du résultat ?",
+    a: "Deux séries de modifications sont incluses dans chaque formule. Et comme vous validez les maquettes avant le développement, vous savez à quoi ressemblera votre site avant qu'il soit construit.",
+  },
+  {
+    q: "Mon projet ne rentre dans aucune formule. Que faire ?",
+    a: "Écrivez-nous ! Nous établissons un devis gratuit et sur mesure pour chaque projet particulier.",
+  },
+];
+
+export type ProjectType = "Site vitrine" | "Site personnel" | "Boutique en ligne" | "Site d'agence";
+
+// À COMPLÉTER : accord écrit de chaque client + adresse exacte des sites
+export const projects: {
+  slug: string;
+  name: string;
+  kind: string;
+  types: ProjectType[];
+  image: string;
+  summary: string;
+  url?: string;
+}[] = [
+  {
+    slug: "danielle-eyango",
+    name: "Danielle Eyango",
+    kind: "Site d'auteure",
+    types: ["Site personnel"],
+    image: "/realisations/danielle-eyango.png",
+    summary: "Un site immersif pour une auteure : ses livres, ses récits, ses événements et sa presse, dans une ambiance à la hauteur de son univers.",
+    url: "https://botilinguibwadanielleeyango.com",
+  },
+  {
+    slug: "monique-ngo-mayag",
+    name: "Monique Ngo Mayag",
+    kind: "Site personnel et boutique",
+    types: ["Site personnel", "Boutique en ligne"],
+    image: "/realisations/monique-ngo-mayag.png",
+    summary: "Un site personnel élégant associé à une boutique, pour présenter un parcours et vendre en ligne au même endroit.",
+  },
+  {
+    slug: "placo-pro-237",
+    name: "Placo Pro 237",
+    kind: "Site vitrine",
+    types: ["Site vitrine"],
+    image: "/realisations/placo-pro-237.png",
+    summary: "Un site vitrine clair pour une entreprise de plâtrerie et de décoration intérieure, qui met en avant ses réalisations et facilite la demande de devis.",
+    url: "https://placopro237.com",
+  },
+  {
+    slug: "aelora",
+    name: "Aelora",
+    kind: "Boutique en ligne",
+    types: ["Boutique en ligne"],
+    image: "/realisations/aelora.png",
+    summary: "Une boutique en ligne de soins de la peau : catalogue, fiches produits soignées et parcours d'achat simple.",
+  },
+  {
+    slug: "reolys-creative",
+    name: "Réolys Creative",
+    kind: "Site d'agence",
+    types: ["Site d'agence"],
+    image: "/realisations/reolys-creative.png",
+    summary: "Le site d'une agence de création : une vitrine moderne qui présente son offre et inspire confiance dès le premier écran.",
+    url: "https://reolyscreative.net",
+  },
+];
+
+export const projectTypes = ["Site web vitrine", "Site dynamique", "Boutique en ligne", "Application web", "Application mobile", "Design graphique", "Sécurisation", "Communication digitale", "Autre / je ne sais pas encore"];
+export const budgets = ["Moins de 100 000 FCFA", "100 000 à 250 000 FCFA", "250 000 à 500 000 FCFA", "500 000 à 1 000 000 FCFA", "Plus de 1 000 000 FCFA", "Je ne sais pas encore"];
+export const delays = ["Dès que possible", "Dans le mois", "D'ici 2 à 3 mois", "Pas de date précise"];
+
+export const formatPrice = (n: number) => new Intl.NumberFormat("fr-FR").format(n).replace(/ | /g, " ");
+
+// À COMPLÉTER : nom et photo du fondateur (déposer la photo dans /public/fondateur.jpg puis renseigner photo)
+export const founder = {
+  name: "",
+  role: "Fondateur d'Euliorix",
+  photo: "" as string,
+  message: [
+    "Quand j'ai lancé Euliorix, je voulais une chose simple : que chaque entrepreneur puisse avoir un site ou une application dont il est fier, sans se sentir perdu face au jargon technique.",
+    "Alors nous travaillons comme j'aimerais qu'on travaille pour moi : on vous écoute vraiment, on vous dit le prix avant de commencer, et on reste là après la mise en ligne.",
+  ],
+};
+
+export const commitments = [
+  { title: "Le prix, avant de commencer", text: "Nos tarifs sont affichés et votre devis est fixé avant le premier jour de travail. Aucune ligne surprise sur la facture." },
+  { title: "Un seul interlocuteur", text: "La même personne suit votre projet du premier appel à la mise en ligne. Vous savez toujours à qui parler." },
+  { title: "Vous validez chaque étape", text: "Maquettes, développement, contenus : rien n'avance sans votre accord. Deux séries de modifications sont incluses." },
+  { title: "Votre site vous appartient", text: "Code source, fichiers, accès : tout vous est remis à la livraison, avec un guide en langage simple." },
+];
+
+export const stats = [
+  { value: "5", label: "sites livrés et en ligne" },
+  { value: "6", label: "domaines d'expertise" },
+  { value: "24 h", label: "pour vous répondre" },
+  { value: "1 mois", label: "d'assistance après la livraison" },
+];

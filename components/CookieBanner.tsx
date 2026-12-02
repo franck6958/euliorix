@@ -1,0 +1,60 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+const KEY = "euliorix-consent";
+export type Consent = "accepted" | "refused";
+
+export function getConsent(): Consent | null {
+  if (typeof window === "undefined") return null;
+  const v = window.localStorage.getItem(KEY);
+  return v === "accepted" || v === "refused" ? v : null;
+}
+
+function setConsent(v: Consent) {
+  window.localStorage.setItem(KEY, v);
+  window.dispatchEvent(new CustomEvent("euliorix-consent", { detail: v }));
+}
+
+/** Bandeau de cookies : la mesure d'audience ne démarre qu'après « Accepter ». */
+export function CookieBanner() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    setVisible(getConsent() === null);
+    const reopen = () => setVisible(true);
+    window.addEventListener("euliorix-open-cookies", reopen);
+    return () => window.removeEventListener("euliorix-open-cookies", reopen);
+  }, []);
+
+  if (!visible) return null;
+
+  const choose = (v: Consent) => {
+    setConsent(v);
+    setVisible(false);
+  };
+
+  return (
+    <div role="dialog" aria-live="polite" aria-label="Gestion des cookies" className="fixed inset-x-3 bottom-3 z-50 sm:left-5 sm:right-auto sm:max-w-md">
+      <div className="cut rounded-2xl border border-violet-100 bg-white p-6 shadow-2xl shadow-violet/20">
+        <p className="tag mb-2">&lt;cookies /&gt;</p>
+        <p className="text-sm leading-relaxed text-nuit/80">
+          Nous aimerions mesurer l&apos;audience du site pour l&apos;améliorer. Rien n&apos;est mesuré sans votre accord.{" "}
+          <Link href="/cookies" className="font-semibold text-violet underline underline-offset-2">En savoir plus</Link>
+        </p>
+        <div className="mt-5 flex gap-3">
+          <button type="button" onClick={() => choose("refused")} className="btn-ghost flex-1 !px-4 !py-2.5">Tout refuser</button>
+          <button type="button" onClick={() => choose("accepted")} className="btn-violet flex-1 !px-4 !py-2.5">Accepter</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CookieSettingsLink({ className = "" }: { className?: string }) {
+  return (
+    <button type="button" className={className} onClick={() => window.dispatchEvent(new Event("euliorix-open-cookies"))}>
+      Paramètres des cookies
+    </button>
+  );
+}

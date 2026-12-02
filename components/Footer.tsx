@@ -1,0 +1,64 @@
+import Link from "next/link";
+import { Mail, MapPin, Phone } from "lucide-react";
+import { nav, services, site, whatsappUrl } from "@/lib/data";
+import { WhatsAppIcon } from "./WhatsAppIcon";
+import { CookieSettingsLink } from "./CookieBanner";
+
+export function Footer() {
+  return (
+    <footer className="bg-nuit text-white/75">
+      <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 sm:px-8 md:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <p className="font-display text-2xl font-bold text-white">Euliorix</p>
+          <p className="mt-2 font-display text-lg font-semibold text-spark">{site.tagline}</p>
+          <p className="mt-4 text-sm leading-relaxed">Ingénierie logicielle · Web · Mobile. Nous transformons vos idées en applications fiables, claires et utiles.</p>
+        </div>
+        <div>
+          <p className="tag mb-4 !text-violet-300">&lt;pages /&gt;</p>
+          <ul className="space-y-2.5 text-sm">
+            <li><Link href="/" className="hover:text-white">Accueil</Link></li>
+            {nav.map((l) => (
+              <li key={l.href}><Link href={l.href} className="hover:text-white">{l.label}</Link></li>
+            ))}
+            <li><Link href="/contact" className="hover:text-white">Contact et devis</Link></li>
+          </ul>
+        </div>
+        <div>
+          <p className="tag mb-4 !text-violet-300">{"{ services }"}</p>
+          <ul className="space-y-2.5 text-sm">
+            {services.map((s) => (
+              <li key={s.slug}><Link href={`/services#${s.slug}`} className="hover:text-white">{s.title}</Link></li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <p className="tag mb-4 !text-violet-300">&lt;contact /&gt;</p>
+          <ul className="space-y-3 text-sm">
+            <li><a href={`tel:+${site.phoneRaw}`} className="flex items-center gap-3 hover:text-white"><Phone className="h-4 w-4 text-spark" />{site.phone}</a></li>
+            <li><a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 hover:text-white"><WhatsAppIcon className="h-4 w-4 text-spark" />WhatsApp</a></li>
+            <li><a href={`mailto:${site.email}`} className="flex items-center gap-3 hover:text-white"><Mail className="h-4 w-4 text-spark" />{site.email}</a></li>
+            <li className="flex items-center gap-3"><MapPin className="h-4 w-4 text-spark" />{site.city}</li>
+          </ul>
+          {site.socials.length > 0 && (
+            <ul className="mt-5 flex gap-3 text-sm">
+              {site.socials.map((s) => (
+                <li key={s.href}><a href={s.href} target="_blank" rel="noopener noreferrer" className="hover:text-white">{s.label}</a></li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      <div className="border-t border-white/10">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-6 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <p className="font-mono">© {new Date().getFullYear()} Euliorix · Tous droits réservés</p>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            <li><Link href="/mentions-legales" className="hover:text-white">Mentions légales</Link></li>
+            <li><Link href="/confidentialite" className="hover:text-white">Politique de confidentialité</Link></li>
+            <li><Link href="/cookies" className="hover:text-white">Gestion des cookies</Link></li>
+            <li><CookieSettingsLink className="hover:text-white" /></li>
+          </ul>
+        </div>
+      </div>
+    </footer>
+  );
+}

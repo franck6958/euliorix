@@ -1,0 +1,64 @@
+import type { Metadata } from "next";
+import { Clock, Mail, MapPin, Phone } from "lucide-react";
+import { site, whatsappUrl } from "@/lib/data";
+import { PageHero } from "@/components/PageHero";
+import { WhatsAppIcon } from "@/components/WhatsAppIcon";
+import { QuoteForm } from "./QuoteForm";
+
+export const metadata: Metadata = {
+  title: "Contact et devis gratuit",
+  description: "Parlez-nous de votre projet de site web ou d'application : formulaire de devis gratuit, WhatsApp ou e-mail. Réponse rapide.",
+  alternates: { canonical: "/contact" },
+};
+
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ offre?: string; service?: string }> }) {
+  const { offre, service } = await searchParams;
+  const initialMessage = offre ? `Bonjour, je suis intéressé(e) par la formule « ${offre} ». ` : service ? `Bonjour, j'aimerais en savoir plus sur : ${service}. ` : "";
+
+  return (
+    <>
+      <PageHero tag="<nouveau projet />" title="Parlons de votre projet" intro="Racontez-nous votre idée en quelques lignes. Le devis est gratuit et sans engagement." />
+      <section className="px-5 py-20 sm:px-8">
+        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[1.6fr_1fr]">
+          <div className="cut cut-lg rounded-3xl bg-lavande p-6 sm:p-10">
+            <h2 className="text-2xl font-bold">Demande de devis</h2>
+            <p className="mt-2 text-[15px] text-nuit/70">Les champs marqués d&apos;un * sont obligatoires. Comptez 2 minutes.</p>
+            <QuoteForm initialMessage={initialMessage} initialOffer={offre} />
+          </div>
+
+          <aside className="space-y-4">
+            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="cut flex items-center gap-4 rounded-2xl bg-[#25D366] p-6 text-white transition-transform hover:-translate-y-0.5">
+              <WhatsAppIcon className="h-10 w-10 shrink-0" />
+              <span>
+                <span className="block font-display text-lg font-bold">Écrivez-nous sur WhatsApp</span>
+                <span className="text-sm text-white/90">Le plus rapide pour démarrer</span>
+              </span>
+            </a>
+            <div className="cut space-y-5 rounded-2xl bg-white p-6 ring-1 ring-violet-100">
+              <ContactLine icon={<Phone className="h-5 w-5" />} label="Téléphone">
+                <a href={`tel:+${site.phoneRaw}`} className="hover:text-violet">{site.phone}</a>
+              </ContactLine>
+              <ContactLine icon={<Mail className="h-5 w-5" />} label="E-mail">
+                <a href={`mailto:${site.email}`} className="hover:text-violet">{site.email}</a>
+              </ContactLine>
+              <ContactLine icon={<MapPin className="h-5 w-5" />} label="Ville">{site.city}</ContactLine>
+              <ContactLine icon={<Clock className="h-5 w-5" />} label="Horaires de réponse">{site.hours}</ContactLine>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function ContactLine({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-4">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-lavande text-violet">{icon}</span>
+      <div>
+        <p className="font-mono text-xs text-violet-500">{label}</p>
+        <p className="font-medium text-nuit">{children}</p>
+      </div>
+    </div>
+  );
+}
