@@ -285,6 +285,78 @@
   .svc.is-in [data-a], .svc.is-in .svc-word, .svc.is-in .svc-check path, .svc.is-in .svc-ping, .svc-card:hover .svc-icon > span { animation: none !important; }
 }
 
+/* ===== Page À propos ===== */
+.js .ab [data-a] { opacity: 0; }
+.js .ab.is-in [data-a] { opacity: 1; }
+.js .ab:not(.is-in) .ab-word { transform: translateY(115%); }
+.ab.is-in [data-a] { animation: ab-rise .85s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--d, 0) * 1ms); }
+.ab.is-in [data-a="slide"] { animation-name: ab-slide; }
+.ab.is-in [data-a="zoom"] { animation-name: ab-zoom; animation-duration: 1.1s; }
+.ab.is-in [data-a="pop"] { animation-name: ab-pop; animation-duration: .9s; animation-timing-function: cubic-bezier(.3,1.6,.5,1); }
+@keyframes ab-rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+@keyframes ab-slide { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes ab-zoom { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes ab-pop { from { opacity: 0; transform: scale(.2) rotate(-25deg); } to { opacity: 1; transform: none; } }
+
+/* Mots du titre */
+.ab-word-wrap { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .12em; margin-bottom: -.12em; }
+.ab-word { display: inline-block; }
+.ab.is-in .ab-word { animation: ab-word .85s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--d, 0) * 1ms); }
+@keyframes ab-word { from { transform: translateY(115%); } to { transform: none; } }
+
+/* Surligneur orange sur la phrase clé */
+.ab-mark { background: linear-gradient(transparent 58%, rgba(255,157,0,.38) 58%, rgba(255,157,0,.38) 92%, transparent 92%) no-repeat; background-size: 100% 100%; }
+.js .ab-mark { background-size: 0% 100%; }
+.ab.is-in .ab-mark { animation: ab-mark 1s cubic-bezier(.6,0,.2,1) both; animation-delay: calc(var(--d, 0) * 1ms); }
+@keyframes ab-mark { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+
+/* Portrait : rideau orange qui se lève, icône qui flotte */
+.ab-curtain { display: none; }
+.js .ab-curtain { display: block; }
+.ab.is-in .ab-curtain { animation: ab-curtain .9s cubic-bezier(.77,0,.18,1) both; animation-delay: calc(var(--d, 0) * 1ms + 250ms); }
+@keyframes ab-curtain { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); } }
+.ab-float { animation: ab-float 4s ease-in-out infinite; }
+@keyframes ab-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+/* Frise de la méthode : trait qui se remplit au défilement */
+.ab-line { background: linear-gradient(to bottom, var(--color-violet), var(--color-spark)); transform-origin: top; transform: scaleY(var(--p, 0)); }
+.ab-line-dot { top: 100%; transform: translateY(-50%) scaleY(calc(1 / max(var(--p, 0), .02))); box-shadow: 0 0 0 4px rgba(255,157,0,.25); }
+.ab-ring { opacity: 0; }
+.ab.is-in .ab-ring { animation: ab-ring 1.4s ease-out .35s both; }
+@keyframes ab-ring { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(2.1); } }
+.ab-num { transition: background-color .35s, transform .35s cubic-bezier(.3,1.6,.5,1); }
+.ab-step:hover .ab-num { background-color: var(--color-spark); color: var(--color-nuit); transform: scale(1.15); }
+
+/* Cartes qui se soulèvent au survol */
+.ab-lift { transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s; }
+.ab-lift:hover { transform: translateY(-5px); }
+.ab.is-in [data-a].ab-lift { animation-fill-mode: backwards; }
+
+/* Valeurs : halo qui suit la souris, icône qui s'agite */
+.ab-glow { opacity: 0; transition: opacity .4s; background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(255,157,0,.16), rgba(95,29,109,.05) 45%, transparent 70%); }
+.ab-value:hover .ab-glow { opacity: 1; }
+.ab-value:hover .ab-icon > span { animation: svc-wiggle .8s ease; }
+.js .ab-value:not(.is-in) { opacity: 0; transform: translateY(30px); }
+.ab-value.is-in { animation: ab-rise .85s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--d, 0) * 1ms); }
+
+/* Logo : reflet lumineux qui le traverse */
+.ab-shine::after { content: ""; position: absolute; inset: 0 auto 0 -60%; width: 50%; background: linear-gradient(105deg, transparent, rgba(255,255,255,.85), transparent); transform: skewX(-15deg); opacity: 0; }
+.ab.is-in .ab-shine::after { animation: ab-shine 1.3s ease-in-out .9s both; }
+.ab-shine:hover::after { animation: ab-shine 1.1s ease-in-out both !important; }
+@keyframes ab-shine { 0% { left: -60%; opacity: 1; } 100% { left: 130%; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .js .ab [data-a], .js .ab-value:not(.is-in) { opacity: 1; transform: none; }
+  .js .ab:not(.is-in) .ab-word { transform: none; }
+  .js .ab-mark { background-size: 100% 100%; }
+  .js .ab-curtain { display: none; }
+  .ab.is-in [data-a], .ab.is-in .ab-word, .ab.is-in .ab-mark, .ab.is-in .ab-ring, .ab-value.is-in, .ab-float,
+  .ab.is-in .ab-shine::after, .ab-shine:hover::after, .ab-value:hover .ab-icon > span { animation: none !important; }
+  .ab-line { transform: none; }
+  .ab-line-dot { display: none; }
+  .ab-lift:hover, .ab-step:hover .ab-num { transform: none; }
+}
+
 /* ===== Page Réalisations ===== */
 /* Pastille qui glisse sous le filtre actif */
 .gal-pill { transition: transform .5s cubic-bezier(.3,1.3,.5,1), width .5s cubic-bezier(.3,1.3,.5,1), height .5s; }
