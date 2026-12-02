@@ -26,7 +26,7 @@ export function FounderNote() {
           </span>
         </div>
         <div>
-          <p className="tag mb-3">&lt;un-mot-du-fondateur /&gt;</p>
+          <p className="tag mb-3">Le mot du fondateur</p>
           <h2 className="text-3xl font-bold sm:text-4xl">Derrière chaque ligne de code, il y a quelqu&apos;un qui vous écoute.</h2>
           <div className="mt-6 space-y-4 text-lg leading-relaxed text-nuit/75">
             {founder.message.map((p) => <p key={p}>« {p} »</p>)}

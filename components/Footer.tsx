@@ -14,7 +14,7 @@ export function Footer() {
           <p className="mt-4 text-sm leading-relaxed">Ingénierie logicielle · Web · Mobile. Nous transformons vos idées en applications fiables, claires et utiles.</p>
         </div>
         <div>
-          <p className="tag mb-4 !text-violet-300">&lt;pages /&gt;</p>
+          <p className="tag mb-4 !text-violet-300">Navigation</p>
           <ul className="space-y-2.5 text-sm">
             <li><Link href="/" className="hover:text-white">Accueil</Link></li>
             {nav.map((l) => (
@@ -24,7 +24,7 @@ export function Footer() {
           </ul>
         </div>
         <div>
-          <p className="tag mb-4 !text-violet-300">{"{ services }"}</p>
+          <p className="tag mb-4 !text-violet-300">Services</p>
           <ul className="space-y-2.5 text-sm">
             {services.map((s) => (
               <li key={s.slug}><Link href={`/services#${s.slug}`} className="hover:text-white">{s.title}</Link></li>
@@ -32,7 +32,7 @@ export function Footer() {
           </ul>
         </div>
         <div>
-          <p className="tag mb-4 !text-violet-300">&lt;contact /&gt;</p>
+          <p className="tag mb-4 !text-violet-300">Contact</p>
           <ul className="space-y-3 text-sm">
             <li><a href={`tel:+${site.phoneRaw}`} className="flex items-center gap-3 hover:text-white"><Phone className="h-4 w-4 text-spark" />{site.phone}</a></li>
             <li><a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 hover:text-white"><WhatsAppIcon className="h-4 w-4 text-spark" />WhatsApp</a></li>

@@ -6,29 +6,20 @@ import { Reveal } from "@/components/Reveal";
 import { SectionHeading } from "@/components/SectionHeading";
 import { ProjectCard } from "@/components/ProjectCard";
 import { CtaBanner } from "@/components/CtaBanner";
-import { BrowserFrame } from "@/components/BrowserFrame";
+import { HeroShowcase } from "@/components/HeroShowcase";
 import { FounderNote } from "@/components/FounderNote";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
+import { TypeWriter } from "@/components/TypeWriter";
 
 export default function Home() {
-  const [main, back] = [projects.find((p) => p.slug === "aelora")!, projects.find((p) => p.slug === "placo-pro-237")!];
-
   return (
     <>
       {/* 1. L'accroche */}
       <section className="relative overflow-hidden bg-lavande pt-[72px]">
         <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-20">
           <div>
-            <p className="mb-6 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-nuit/75 shadow-sm ring-1 ring-violet-100">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#25D366] opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#25D366]" />
-              </span>
-              Disponibles pour de nouveaux projets
-            </p>
             <h1 className="text-5xl font-extrabold leading-[1.04] sm:text-6xl lg:text-[4.25rem]">
-              Du code qui prend vie.
-              <span className="cursor" aria-hidden />
+              <TypeWriter text="Du code qui prend vie." delay={400} />
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-nuit/75 sm:text-xl">
               Vous avez une idée ? Nous en faisons un <strong className="font-semibold text-nuit">site web ou une application</strong> qui
@@ -51,12 +42,11 @@ export default function Home() {
             </ul>
           </div>
 
-          {/* Visuel : de vraies réalisations + une conversation */}
-          <div className="relative mx-auto w-full max-w-[560px] pb-10 pl-4 pr-2 sm:pl-10">
-            <BrowserFrame src={back.image} alt="" url={`${back.name} · ${back.kind}`} className="absolute right-0 top-0 hidden w-[78%] rotate-[3deg] opacity-90 sm:block" />
-            <BrowserFrame src={main.image} alt={`Site ${main.name}, réalisé par Euliorix`} url={`${main.name} · ${main.kind}`} priority className="relative mt-0 w-[92%] sm:mt-16 sm:-rotate-[1.5deg]" />
+          {/* Visuel : un cahier dont les pages tournent sur nos réalisations */}
+          <div className="relative mx-auto w-full max-w-[540px] pt-4 sm:px-6">
+            <HeroShowcase />
 
-            <div className="absolute -bottom-2 left-0 w-[260px] rounded-2xl rounded-bl-md bg-white p-4 shadow-xl shadow-violet/15 ring-1 ring-violet-100 sm:left-0">
+            <div className="absolute -left-2 bottom-24 z-20 hidden w-[250px] rounded-2xl rounded-bl-md bg-white p-4 shadow-xl shadow-violet/20 ring-1 ring-violet-100 sm:block lg:-left-10">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet font-display text-sm font-bold text-white">E</span>
                 <div className="leading-tight">
@@ -67,7 +57,7 @@ export default function Home() {
               <p className="mt-3 text-[14px] leading-snug text-nuit/80">Bonjour ! Racontez-nous votre idée, on vous répond sous 24 h.</p>
             </div>
 
-            <div className="absolute -right-1 bottom-24 hidden items-center gap-2 rounded-full bg-nuit px-4 py-2 text-sm font-medium text-white shadow-lg sm:flex">
+            <div className="absolute -right-2 top-20 z-20 hidden items-center gap-2 rounded-full bg-nuit px-4 py-2 text-sm font-medium text-white shadow-lg sm:flex lg:-right-8">
               <CircleCheck className="h-4 w-4 text-spark" /> Adapté au mobile
             </div>
           </div>
@@ -105,7 +95,7 @@ export default function Home() {
       <section className="px-5 py-24 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <SectionHeading
-            tag="<services />"
+            tag="Nos services"
             title="Ce que nous pouvons faire pour vous"
             intro="Du premier croquis jusqu'à l'application en ligne, nous vous accompagnons à chaque étape, et nous vous disons franchement ce dont vous avez besoin (et ce dont vous n'avez pas besoin)."
           />
@@ -135,7 +125,7 @@ export default function Home() {
       <section className="relative overflow-hidden bg-violet px-5 py-24 text-white sm:px-8">
         <div className="pattern absolute inset-0" aria-hidden />
         <div className="relative mx-auto max-w-6xl">
-          <SectionHeading light tag="<méthode />" title="Comment ça se passe, concrètement" intro="Pas de boîte noire : à chaque étape, vous voyez, vous donnez votre avis, puis nous avançons ensemble." />
+          <SectionHeading light tag="Notre méthode" title="Comment ça se passe, concrètement" intro="Pas de boîte noire : à chaque étape, vous voyez, vous donnez votre avis, puis nous avançons ensemble." />
           <ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
             {steps.map((s, i) => (
               <Reveal as="li" key={s.title} delay={i * 90} className="cut relative rounded-2xl bg-white/[0.07] p-7 ring-1 ring-white/10">
@@ -152,7 +142,7 @@ export default function Home() {
       <section className="px-5 py-24 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-            <SectionHeading tag="// études de cas" title="Ce que nous avons construit" intro="Une auteure, une entreprise du bâtiment, une marque de cosmétiques… Chaque projet a sa personnalité." />
+            <SectionHeading tag="Études de cas" title="Ce que nous avons construit" intro="Une auteure, une entreprise du bâtiment, une marque de cosmétiques… Chaque projet a sa personnalité." />
             <Link href="/realisations" className="btn-ghost mb-12 shrink-0">
               Toutes les réalisations <ArrowRight className="h-4 w-4" />
             </Link>
@@ -171,7 +161,7 @@ export default function Home() {
       <section className="bg-lavande px-5 py-24 sm:px-8">
         <div className="mx-auto grid max-w-6xl gap-12 lg:grid-cols-[1fr_1.4fr]">
           <div>
-            <SectionHeading tag="<engagements />" title="Ce que nous vous promettons" intro="Les mauvaises surprises, beaucoup d'entrepreneurs en ont déjà vécu. Chez nous, ces quatre règles ne se négocient pas." />
+            <SectionHeading tag="Nos engagements" title="Ce que nous vous promettons" intro="Les mauvaises surprises, beaucoup d'entrepreneurs en ont déjà vécu. Chez nous, ces quatre règles ne se négocient pas." />
             <a href={whatsappUrl("Bonjour Euliorix, j'ai une question avant de me lancer.")} target="_blank" rel="noopener noreferrer" className="btn-violet -mt-4">
               <WhatsAppIcon className="h-5 w-5" /> Poser une question
             </a>
@@ -191,7 +181,7 @@ export default function Home() {
       {/* 5. Nos offres */}
       <section className="px-5 py-24 sm:px-8">
         <div className="mx-auto max-w-6xl">
-          <SectionHeading tag="<tarifs />" title="Combien ça coûte ? On vous le dit." intro="Pas besoin de nous écrire pour connaître le prix. Choisissez la formule qui vous ressemble, on s'occupe du reste." center />
+          <SectionHeading tag="Nos tarifs" title="Combien ça coûte ? On vous le dit." intro="Pas besoin de nous écrire pour connaître le prix. Choisissez la formule qui vous ressemble, on s'occupe du reste." center />
           <div className="grid gap-5 lg:grid-cols-3">
             {offers.map((o, i) => (
               <Reveal key={o.name} delay={i * 80}>
@@ -221,7 +211,7 @@ export default function Home() {
       {/* 6. Pourquoi nous */}
       <section className="px-5 pb-8 sm:px-8">
         <div className="mx-auto max-w-6xl">
-          <SectionHeading tag="<valeurs />" title="Ce qui nous guide" intro="Quatre valeurs, que vous retrouverez dans chacun de nos échanges." />
+          <SectionHeading tag="Nos valeurs" title="Ce qui nous guide" intro="Quatre valeurs, que vous retrouverez dans chacun de nos échanges." />
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {values.map((v, i) => (
               <Reveal key={v.title} delay={i * 70} className="cut rounded-2xl bg-lavande p-7">

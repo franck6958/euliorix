@@ -17,7 +17,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHero tag="<nouveau projet />" title="Parlons de votre projet" intro="Racontez-nous votre idée en quelques lignes. Le devis est gratuit et sans engagement." />
+      <PageHero tag="Contact et devis" title="Parlons de votre projet" intro="Racontez-nous votre idée en quelques lignes. Le devis est gratuit et sans engagement." />
       <section className="px-5 py-20 sm:px-8">
         <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[1.6fr_1fr]">
           <div className="cut cut-lg rounded-3xl bg-lavande p-6 sm:p-10">

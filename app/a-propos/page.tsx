@@ -17,13 +17,13 @@ export const metadata: Metadata = {
 export default function AProposPage() {
   return (
     <>
-      <PageHero tag="<qui-sommes-nous />" title="À propos d'Euliorix" intro="Une idée simple : transformer une idée en application web ou mobile fiable, claire et utile." />
+      <PageHero tag="Qui sommes-nous" title="À propos d'Euliorix" intro="Une idée simple : transformer une idée en application web ou mobile fiable, claire et utile." />
 
       {/* Notre histoire */}
       <section className="px-5 py-20 sm:px-8">
         <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.2fr_1fr]">
           <Reveal>
-            <p className="tag mb-3">&lt;notre-histoire /&gt;</p>
+            <p className="tag mb-3">Notre histoire</p>
             <h2 className="text-3xl font-bold sm:text-4xl">Pourquoi Euliorix existe</h2>
             {/* À COMPLÉTER : histoire sincère racontée par le fondateur */}
             <div className="mt-6 space-y-4 text-[17px] leading-relaxed text-nuit/80">
@@ -68,7 +68,7 @@ export default function AProposPage() {
       {/* Notre méthode */}
       <section className="bg-lavande px-5 py-20 sm:px-8">
         <div className="mx-auto max-w-6xl">
-          <SectionHeading tag="<méthode />" title="Notre façon de travailler" intro="Un projet se construit par étapes, avec une validation à la fin de chacune. Pas de surprise." />
+          <SectionHeading tag="Notre méthode" title="Notre façon de travailler" intro="Un projet se construit par étapes, avec une validation à la fin de chacune. Pas de surprise." />
           <ol className="relative space-y-4 border-l-2 border-violet-100 pl-8 md:space-y-6">
             {steps.map((s, i) => (
               <Reveal as="li" key={s.title} delay={i * 70} className="relative">
@@ -86,7 +86,7 @@ export default function AProposPage() {
       {/* Nos valeurs */}
       <section className="px-5 py-20 sm:px-8">
         <div className="mx-auto max-w-6xl">
-          <SectionHeading tag="<valeurs />" title="Nos quatre valeurs, au quotidien" />
+          <SectionHeading tag="Nos valeurs" title="Nos quatre valeurs, au quotidien" />
           <div className="grid gap-5 md:grid-cols-2">
             {values.map((v, i) => (
               <Reveal key={v.title} delay={(i % 2) * 80} className="cut flex gap-5 rounded-2xl bg-lavande p-7">
@@ -94,7 +94,7 @@ export default function AProposPage() {
                 <div>
                   <h3 className="text-xl font-bold">{v.title}</h3>
                   <p className="mt-1 font-medium text-nuit/80">{v.text}</p>
-                  <p className="mt-3 text-[15px] leading-relaxed text-nuit/65"><span className="font-mono text-xs text-violet-500">// concrètement : </span>{v.story}</p>
+                  <p className="mt-3 text-[15px] leading-relaxed text-nuit/65"><span className="font-semibold text-violet">Concrètement : </span>{v.story}</p>
                 </div>
               </Reveal>
             ))}

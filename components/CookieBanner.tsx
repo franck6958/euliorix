@@ -37,7 +37,7 @@ export function CookieBanner() {
   return (
     <div role="dialog" aria-live="polite" aria-label="Gestion des cookies" className="fixed inset-x-3 bottom-3 z-50 sm:left-5 sm:right-auto sm:max-w-md">
       <div className="cut rounded-2xl border border-violet-100 bg-white p-6 shadow-2xl shadow-violet/20">
-        <p className="tag mb-2">&lt;cookies /&gt;</p>
+        <p className="tag mb-2">Cookies</p>
         <p className="text-sm leading-relaxed text-nuit/80">
           Nous aimerions mesurer l&apos;audience du site pour l&apos;améliorer. Rien n&apos;est mesuré sans votre accord.{" "}
           <Link href="/cookies" className="font-semibold text-violet underline underline-offset-2">En savoir plus</Link>

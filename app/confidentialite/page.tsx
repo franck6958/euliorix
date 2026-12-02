@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Politique de confidentialité", alte
 
 export default function Confidentialite() {
   return (
-    <LegalPage tag="<confidentialité />" title="Politique de confidentialité" intro="Ce que nous faisons de vos données, en langage simple. Version courte : le strict nécessaire, et rien d'autre." updated="décembre 2026">
+    <LegalPage tag="Vos données" title="Politique de confidentialité" intro="Ce que nous faisons de vos données, en langage simple. Version courte : le strict nécessaire, et rien d'autre." updated="décembre 2026">
       <h2>Quelles données collectons-nous ?</h2>
       <p>Uniquement celles que vous nous donnez via le formulaire de demande de devis : nom, e-mail, téléphone, type de projet, budget, délai et votre message.</p>
       <h2>Pourquoi ?</h2>

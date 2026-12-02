@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function ServicesPage() {
   return (
     <>
-      <PageHero tag="<services />" title="Nos services" intro="Six domaines d'intervention, expliqués avec des mots simples. Pour chacun : ce que c'est, pour qui, et ce que vous y gagnez.">
+      <PageHero tag="Nos services" title="Nos services" intro="Six domaines d'intervention, expliqués avec des mots simples. Pour chacun : ce que c'est, pour qui, et ce que vous y gagnez.">
         <ul className="mt-10 flex flex-wrap gap-2">
           {services.map((s) => (
             <li key={s.slug}>
@@ -55,7 +55,7 @@ export default function ServicesPage() {
                 </div>
                 {s.example && (
                   <div className="mt-4 rounded-2xl border-l-4 border-violet bg-white/60 p-5">
-                    <p className="tag !text-xs">// un exemple</p>
+                    <p className="tag !text-xs">Un exemple</p>
                     <p className="mt-1 text-[15px] text-nuit/80">{s.example}</p>
                   </div>
                 )}

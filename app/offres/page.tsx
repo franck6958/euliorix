@@ -23,7 +23,7 @@ export default function OffresPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
-      <PageHero tag="<offres-et-tarifs />" title="Nos offres et nos tarifs" intro="Des prix clairs, affichés, pour que vous sachiez où vous mettez les pieds. Trois formules principales, puis des prestations complémentaires." />
+      <PageHero tag="Offres et tarifs" title="Nos offres et nos tarifs" intro="Des prix clairs, affichés, pour que vous sachiez où vous mettez les pieds. Trois formules principales, puis des prestations complémentaires." />
 
       {/* Cartes de prix */}
       <section className="px-5 py-20 sm:px-8">
@@ -39,7 +39,7 @@ export default function OffresPage() {
       {/* Tableau comparatif */}
       <section className="px-5 pb-20 sm:px-8">
         <div className="mx-auto max-w-6xl">
-          <SectionHeading tag="// comparer" title="Ce qui est inclus, formule par formule" />
+          <SectionHeading tag="Comparatif" title="Ce qui est inclus, formule par formule" />
           <div className="overflow-x-auto rounded-2xl ring-1 ring-violet-100">
             <table className="w-full min-w-[640px] border-collapse text-left text-[15px]">
               <caption className="sr-only">Comparatif des trois formules</caption>
@@ -77,7 +77,7 @@ export default function OffresPage() {
       {/* Autres prestations */}
       <section className="bg-lavande px-5 py-20 sm:px-8">
         <div className="mx-auto max-w-6xl">
-          <SectionHeading tag="{ prestations }" title="Nos autres prestations" intro="Pour les projets qui vont au-delà d'un site : applications, design, sécurité, communication et maintenance. Les tarifs sont indicatifs ; chaque projet fait l'objet d'un devis gratuit." />
+          <SectionHeading tag="Prestations complémentaires" title="Nos autres prestations" intro="Pour les projets qui vont au-delà d'un site : applications, design, sécurité, communication et maintenance. Les tarifs sont indicatifs ; chaque projet fait l'objet d'un devis gratuit." />
           <div className="grid gap-4 md:grid-cols-2">
             {otherServices.map((s, i) => (
               <Reveal key={s.name} delay={(i % 2) * 60} className="cut flex flex-col justify-between gap-4 rounded-2xl bg-white p-6 sm:flex-row sm:items-center">
@@ -114,7 +114,7 @@ export default function OffresPage() {
       {/* FAQ */}
       <section className="px-5 py-20 sm:px-8">
         <div className="mx-auto max-w-3xl">
-          <SectionHeading tag="<faq />" title="Vos questions, nos réponses" center />
+          <SectionHeading tag="Questions fréquentes" title="Vos questions, nos réponses" center />
           <div className="space-y-3">
             {faq.map((f) => (
               <details key={f.q} className="group rounded-2xl bg-lavande p-6 open:bg-violet-100/50">

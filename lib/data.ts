@@ -54,7 +54,7 @@ export const services: {
   {
     slug: "analyse-conception",
     icon: "analyse",
-    tag: "<analyse />",
+    tag: "Analyse",
     title: "Analyse et conception de projets logiciels",
     short: "On transforme votre idée en plan clair, avant d'écrire la moindre ligne de code.",
     what:
@@ -70,7 +70,7 @@ export const services: {
   {
     slug: "sites-web",
     icon: "web",
-    tag: "<web />",
+    tag: "Web",
     title: "Conception de sites web",
     short: "Sites vitrines, sites dynamiques et boutiques en ligne, rapides et bien référencés.",
     what:
@@ -87,7 +87,7 @@ export const services: {
   {
     slug: "applications",
     icon: "mobile",
-    tag: "<mobile />",
+    tag: "Mobile",
     title: "Conception d'applications web et mobiles",
     short: "Des applications sur mesure, du backend jusqu'à la publication sur les stores.",
     what:
@@ -103,7 +103,7 @@ export const services: {
   {
     slug: "design-graphique",
     icon: "design",
-    tag: "{ design }",
+    tag: "Design",
     title: "Design graphique",
     short: "Logo, identité visuelle et supports qui donnent envie de vous faire confiance.",
     what:
@@ -118,7 +118,7 @@ export const services: {
   {
     slug: "securisation",
     icon: "securite",
-    tag: "{ sécurité }",
+    tag: "Sécurité",
     title: "Sécurisation des applications",
     short: "On cherche les failles avant les autres, et on les corrige.",
     what:
@@ -133,7 +133,7 @@ export const services: {
   {
     slug: "communication-digitale",
     icon: "communication",
-    tag: "<social />",
+    tag: "Réseaux sociaux",
     title: "Communication digitale",
     short: "Des réseaux sociaux animés, réguliers et à votre image.",
     what:

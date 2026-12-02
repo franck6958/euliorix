@@ -16,7 +16,7 @@ export function ProjectCard({ project, priority = false }: { project: (typeof pr
         />
       </div>
       <div className="flex flex-1 flex-col p-6">
-        <p className="tag !text-xs">&lt;{project.kind.toLowerCase()} /&gt;</p>
+        <p className="tag !text-xs">{project.kind}</p>
         <h3 className="mt-1 text-xl font-bold">{project.name}</h3>
         <p className="mt-2 flex-1 text-[15px] leading-relaxed text-nuit/70">{project.summary}</p>
         {project.url ? (

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Mentions légales", alternates: { ca
 
 export default function MentionsLegales() {
   return (
-    <LegalPage tag="<mentions-legales />" title="Mentions légales" intro="Qui édite ce site, qui l'héberge, et à qui appartient son contenu." updated="décembre 2026">
+    <LegalPage tag="Informations légales" title="Mentions légales" intro="Qui édite ce site, qui l'héberge, et à qui appartient son contenu." updated="décembre 2026">
       <h2>Éditeur du site</h2>
       {/* À COMPLÉTER : forme juridique, numéro RCCM / NIU, adresse, responsable de la publication */}
       <ul>
