@@ -285,6 +285,52 @@
   .svc.is-in [data-a], .svc.is-in .svc-word, .svc.is-in .svc-check path, .svc.is-in .svc-ping, .svc-card:hover .svc-icon > span { animation: none !important; }
 }
 
+/* ===== Page Réalisations ===== */
+/* Pastille qui glisse sous le filtre actif */
+.gal-pill { transition: transform .5s cubic-bezier(.3,1.3,.5,1), width .5s cubic-bezier(.3,1.3,.5,1), height .5s; }
+
+/* Entrée des cartes (l'état caché n'existe que si JavaScript est actif) */
+.js .gal-item:not(.is-in) { opacity: 0; }
+.gal-item.is-in { animation: gal-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--d, 0) * 1ms); }
+@keyframes gal-rise { from { opacity: 0; transform: translateY(40px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* Double rideau orange puis violet qui s'ouvre sur la capture */
+.gal-curtain { display: none; }
+.js .gal-curtain { display: block; clip-path: inset(0 0 0 0); }
+.gal-item.is-in .gal-curtain { animation: gal-wipe .75s cubic-bezier(.77,0,.18,1) both; }
+.gal-item.is-in .gal-curtain-violet { animation-delay: calc(var(--d, 0) * 1ms + 200ms); }
+.gal-item.is-in .gal-curtain-spark { animation-delay: calc(var(--d, 0) * 1ms + 380ms); }
+@keyframes gal-wipe { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+
+/* Survol : la carte se soulève et s'incline vers la souris */
+.gal-tilt {
+  --rx: 0deg; --ry: 0deg;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform .4s cubic-bezier(.2,.8,.2,1);
+  will-change: transform;
+}
+.gal-tilt:hover { transform: perspective(900px) translateY(-8px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .15s ease-out; }
+
+/* Reflet lumineux qui balaie la capture */
+.gal-glare-band {
+  background: linear-gradient(105deg, transparent 20%, rgba(255,255,255,.45) 50%, transparent 80%);
+  transform: translateX(0) skewX(-12deg);
+  opacity: 0;
+}
+.gal-tilt:hover .gal-glare-band { animation: gal-glare 1s cubic-bezier(.3,.7,.3,1) forwards; }
+@keyframes gal-glare { 0% { transform: translateX(0) skewX(-12deg); opacity: 1; } 100% { transform: translateX(320%) skewX(-12deg); opacity: 1; } }
+
+@media (hover: none) {
+  .gal-tilt, .gal-tilt:hover { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .js .gal-item:not(.is-in) { opacity: 1; }
+  .gal-item.is-in, .gal-tilt:hover .gal-glare-band { animation: none !important; }
+  .js .gal-curtain { display: none; }
+  .gal-tilt, .gal-tilt:hover { transform: none; }
+  .gal-pill { transition: none; }
+}
+
 /* Apparition douce des blocs */
 .js .reveal {
   opacity: 0;
