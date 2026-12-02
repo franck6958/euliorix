@@ -70,14 +70,14 @@ export default function Home() {
       </section>
 
       {/* Chiffres clés */}
-      <section className="px-5 pt-20 sm:px-8">
+      <section className="px-5 pt-14 sm:px-8 sm:pt-20">
         <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-y-10 lg:grid-cols-4">
           {stats.map((s, i) => (
-            <Reveal key={s.label} delay={i * 70} className={`px-6 text-center ${i ? "lg:border-l lg:border-violet-100" : ""}`}>
+            <Reveal key={s.label} delay={i * 70} className={`px-2 text-center sm:px-6 ${i ? "lg:border-l lg:border-violet-100" : ""}`}>
               <dt className="sr-only">{s.label}</dt>
               <dd>
                 <span className="block font-display text-4xl font-extrabold text-violet sm:text-5xl">{s.value}</span>
-                <span className="mt-2 block text-[15px] text-nuit/65">{s.label}</span>
+                <span className="mt-1 block text-sm text-nuit/65 sm:mt-2 sm:text-[15px]">{s.label}</span>
               </dd>
             </Reveal>
           ))}
@@ -85,23 +85,25 @@ export default function Home() {
       </section>
 
       {/* 2. Nos services */}
-      <section className="px-5 py-24 sm:px-8">
+      <section className="px-5 py-16 sm:py-24 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <SectionHeading
             tag="Nos services"
             title="Ce que nous pouvons faire pour vous"
             intro="Du premier croquis jusqu'à l'application en ligne, nous vous accompagnons à chaque étape, et nous vous disons franchement ce dont vous avez besoin (et ce dont vous n'avez pas besoin)."
           />
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
             {services.map((s, i) => (
               <Reveal key={s.slug} delay={i * 60}>
-                <Link href={`/services#${s.slug}`} className="cut group flex h-full flex-col rounded-2xl bg-lavande p-7 transition-all hover:-translate-y-1 hover:bg-white hover:shadow-xl hover:shadow-violet/10 hover:ring-1 hover:ring-violet-100">
+                <Link href={`/services#${s.slug}`} className="cut group flex h-full gap-4 rounded-2xl bg-lavande p-5 transition-all sm:flex-col sm:gap-0 sm:p-7 hover:-translate-y-1 hover:bg-white hover:shadow-xl hover:shadow-violet/10 hover:ring-1 hover:ring-violet-100">
                   <IconBadge name={s.icon} />
-                  <h3 className="mt-5 text-lg font-bold">{s.title}</h3>
-                  <p className="mt-2 flex-1 text-[15px] leading-relaxed text-nuit/70">{s.short}</p>
-                  <span className="mt-5 inline-flex items-center gap-1.5 font-display text-sm font-semibold text-violet">
-                    En savoir plus <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                  </span>
+                  <div className="flex flex-1 flex-col">
+                    <h3 className="text-[17px] font-bold leading-snug sm:mt-5 sm:text-lg">{s.title}</h3>
+                    <p className="mt-1.5 flex-1 text-[15px] leading-relaxed text-nuit/70 sm:mt-2">{s.short}</p>
+                    <span className="mt-3 inline-flex items-center gap-1.5 font-display text-sm font-semibold text-violet sm:mt-5">
+                      En savoir plus <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    </span>
+                  </div>
                 </Link>
               </Reveal>
             ))}
@@ -115,7 +117,7 @@ export default function Home() {
       </div>
 
       {/* 3. Comment ça se passe */}
-      <section className="relative overflow-hidden bg-violet px-5 py-24 text-white sm:px-8">
+      <section className="relative overflow-hidden bg-violet px-5 py-16 sm:py-24 text-white sm:px-8">
         <div className="pattern absolute inset-0" aria-hidden />
         <div className="relative mx-auto max-w-6xl">
           <SectionHeading light tag="Notre méthode" title="Comment ça se passe, concrètement" intro="Pas de boîte noire : à chaque étape, vous voyez, vous donnez votre avis, puis nous avançons ensemble." />
@@ -124,36 +126,39 @@ export default function Home() {
       </section>
 
       {/* 4. Nos réalisations */}
-      <section className="px-5 py-24 sm:px-8">
+      <section className="px-5 py-16 sm:py-24 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
             <SectionHeading tag="Études de cas" title="Ce que nous avons construit" intro="Une auteure, une entreprise du bâtiment, une marque de cosmétiques… Chaque projet a sa personnalité." />
-            <Link href="/realisations" className="btn-ghost mb-12 shrink-0">
+            <Link href="/realisations" className="btn-ghost mb-12 hidden shrink-0 sm:inline-flex">
               Toutes les réalisations <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="snap-row -mx-5 flex gap-4 px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:px-0 sm:pb-0 lg:grid-cols-3">
             {projects.slice(0, 3).map((p, i) => (
-              <Reveal key={p.slug} delay={i * 80}>
+              <Reveal key={p.slug} delay={i * 80} className="w-[84%] shrink-0 snap-center sm:w-auto">
                 <ProjectCard project={p} />
               </Reveal>
             ))}
           </div>
+          <Link href="/realisations" className="btn-ghost mt-6 w-full sm:hidden">
+            Toutes les réalisations <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
       </section>
 
       {/* Nos engagements */}
-      <section className="bg-lavande px-5 py-24 sm:px-8">
-        <div className="mx-auto grid max-w-6xl gap-12 lg:grid-cols-[1fr_1.4fr]">
+      <section className="bg-lavande px-5 py-16 sm:py-24 sm:px-8">
+        <div className="mx-auto grid max-w-6xl gap-8 sm:gap-12 lg:grid-cols-[1fr_1.4fr]">
           <div>
             <SectionHeading tag="Nos engagements" title="Ce que nous vous promettons" intro="Les mauvaises surprises, beaucoup d'entrepreneurs en ont déjà vécu. Chez nous, ces quatre règles ne se négocient pas." />
             <a href={whatsappUrl("Bonjour Euliorix, j'ai une question avant de me lancer.")} target="_blank" rel="noopener noreferrer" className="btn-violet -mt-4">
               <WhatsAppIcon className="h-5 w-5" /> Poser une question
             </a>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             {commitments.map((c, i) => (
-              <Reveal key={c.title} delay={i * 70} className="cut rounded-2xl bg-white p-7">
+              <Reveal key={c.title} delay={i * 70} className="cut rounded-2xl bg-white p-5 sm:p-7">
                 <span className="font-mono text-sm text-violet-500">0{i + 1}</span>
                 <h3 className="mt-2 text-lg font-bold">{c.title}</h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-nuit/70">{c.text}</p>
@@ -164,13 +169,13 @@ export default function Home() {
       </section>
 
       {/* 5. Nos offres */}
-      <section className="px-5 py-24 sm:px-8">
+      <section className="px-5 py-16 sm:py-24 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <SectionHeading tag="Nos tarifs" title="Combien ça coûte ? On vous le dit." intro="Pas besoin de nous écrire pour connaître le prix. Choisissez la formule qui vous ressemble, on s'occupe du reste." center />
-          <div className="grid gap-5 lg:grid-cols-3">
+          <div className="grid gap-3 sm:gap-5 lg:grid-cols-3">
             {offers.map((o, i) => (
               <Reveal key={o.name} delay={i * 80}>
-                <Link href="/offres" className={`cut group flex h-full flex-col rounded-2xl p-7 transition-transform hover:-translate-y-1 ${o.featured ? "bg-violet text-white shadow-xl shadow-violet/25" : "bg-lavande"}`}>
+                <Link href="/offres" className={`cut group flex h-full flex-col rounded-2xl p-6 transition-transform sm:p-7 hover:-translate-y-1 ${o.featured ? "bg-violet text-white shadow-xl shadow-violet/25" : "bg-lavande"}`}>
                   <div className="flex items-center gap-2">
                     <h3 className={`text-xl font-bold ${o.featured ? "!text-white" : ""}`}>{o.name}</h3>
                     {o.featured && <span className="rounded-full bg-spark px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-nuit">Recommandé</span>}
@@ -185,8 +190,8 @@ export default function Home() {
               </Reveal>
             ))}
           </div>
-          <div className="mt-10 text-center">
-            <Link href="/offres" className="btn-violet">
+          <div className="mt-8 text-center sm:mt-10">
+            <Link href="/offres" className="btn-violet w-full sm:w-auto">
               Voir le détail des offres <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -197,12 +202,12 @@ export default function Home() {
       <section className="px-5 pb-8 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <SectionHeading tag="Nos valeurs" title="Ce qui nous guide" intro="Quatre valeurs, que vous retrouverez dans chacun de nos échanges." />
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
             {values.map((v, i) => (
-              <Reveal key={v.title} delay={i * 70} className="cut rounded-2xl bg-lavande p-7">
+              <Reveal key={v.title} delay={i * 70} className="cut rounded-2xl bg-lavande p-4 sm:p-7">
                 <IconBadge name={v.icon} />
-                <h3 className="mt-5 text-lg font-bold">{v.title}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-nuit/70">{v.text}</p>
+                <h3 className="mt-3 text-base font-bold sm:mt-5 sm:text-lg">{v.title}</h3>
+                <p className="mt-1.5 text-[13.5px] leading-snug text-nuit/70 sm:mt-2 sm:text-[15px] sm:leading-relaxed">{v.text}</p>
               </Reveal>
             ))}
           </div>

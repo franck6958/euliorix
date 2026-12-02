@@ -15,7 +15,7 @@ export function ProcessSteps() {
   const [active, setActive] = useState<number | null>(null);
 
   return (
-    <ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4" onMouseLeave={() => setActive(null)}>
+    <ol className="grid gap-3 sm:gap-5 md:grid-cols-2 lg:grid-cols-4" onMouseLeave={() => setActive(null)}>
       {steps.map((s, i) => (
         <Step key={s.title} index={i} title={s.title} text={s.text} active={active} setActive={setActive} last={i === steps.length - 1} />
       ))}
@@ -62,7 +62,7 @@ function Step({ index, title, text, active, setActive, last }: { index: number; 
         onMouseEnter={() => setActive(index)}
         onPointerMove={onMove}
         onMouseLeave={onLeave}
-        className={`step-card cut relative h-full rounded-2xl p-7 ring-1 ${isActive ? "is-active ring-spark/50" : "ring-white/10"} ${dimmed ? "is-dimmed" : ""}`}
+        className={`step-card cut relative h-full rounded-2xl p-5 ring-1 sm:p-7 ${isActive ? "is-active ring-spark/50" : "ring-white/10"} ${dimmed ? "is-dimmed" : ""}`}
       >
         {/* Lueur qui suit la souris */}
         <span aria-hidden className="step-glow pointer-events-none absolute inset-0 rounded-2xl" />
@@ -77,16 +77,16 @@ function Step({ index, title, text, active, setActive, last }: { index: number; 
           <Sparkle className="h-5 w-5" animate={isActive} />
         </span>
 
-        <div className="relative">
+        <div className="relative grid grid-cols-[auto_1fr] items-center gap-x-4 sm:block">
           <span className="step-badge relative flex h-10 w-10 items-center justify-center rounded-full bg-spark font-display text-base font-bold text-nuit">
             {reached && <span aria-hidden className="step-ring absolute inset-0 rounded-full" />}
             {index + 1}
           </span>
-          <h3 className="relative mt-5 w-fit text-xl font-bold !text-white">
+          <h3 className="relative w-fit text-lg font-bold !text-white sm:mt-5 sm:text-xl">
             {title}
             <span aria-hidden className="step-underline absolute -bottom-1.5 left-0 h-[3px] w-full origin-left rounded-full bg-spark" />
           </h3>
-          <p className="step-text mt-3 text-[15px] leading-relaxed">{text}</p>
+          <p className="step-text col-span-2 mt-3 text-[15px] leading-relaxed">{text}</p>
         </div>
       </div>
     </Reveal>

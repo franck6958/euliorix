@@ -6,9 +6,9 @@ import { Reveal } from "./Reveal";
 
 export function FounderNote() {
   return (
-    <section className="px-5 py-24 sm:px-8">
-      <Reveal className="mx-auto grid max-w-5xl items-center gap-10 md:grid-cols-[280px_1fr] md:gap-14">
-        <div className="relative mx-auto w-56 md:w-full">
+    <section className="px-5 py-16 sm:py-24 sm:px-8">
+      <Reveal className="mx-auto grid max-w-5xl items-center gap-8 sm:gap-10 md:grid-cols-[280px_1fr] md:gap-14">
+        <div className="relative mx-auto w-44 sm:w-56 md:w-full">
           <div className="cut cut-lg relative aspect-[4/5] overflow-hidden rounded-3xl bg-violet">
             {founder.photo ? (
               <Image src={founder.photo} alt={founder.name || founder.role} fill sizes="280px" className="object-cover" />
@@ -28,7 +28,7 @@ export function FounderNote() {
         <div>
           <p className="tag mb-3">Le mot du fondateur</p>
           <h2 className="text-3xl font-bold sm:text-4xl">Derrière chaque ligne de code, il y a quelqu&apos;un qui vous écoute.</h2>
-          <div className="mt-6 space-y-4 text-lg leading-relaxed text-nuit/75">
+          <div className="mt-5 space-y-4 text-base leading-relaxed text-nuit/75 sm:mt-6 sm:text-lg">
             {founder.message.map((p) => <p key={p}>« {p} »</p>)}
           </div>
           <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">

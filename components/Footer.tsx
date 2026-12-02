@@ -7,8 +7,8 @@ import { CookieSettingsLink } from "./CookieBanner";
 export function Footer() {
   return (
     <footer className="bg-nuit text-white/75">
-      <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 sm:px-8 md:grid-cols-2 lg:grid-cols-4">
-        <div>
+      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-10 px-5 py-12 sm:px-8 sm:py-16 md:gap-12 lg:grid-cols-4">
+        <div className="col-span-2 lg:col-span-1">
           <p className="font-display text-2xl font-bold text-white">Euliorix</p>
           <p className="mt-2 font-display text-lg font-semibold text-spark">{site.tagline}</p>
           <p className="mt-4 text-sm leading-relaxed">Ingénierie logicielle · Web · Mobile. Nous transformons vos idées en applications fiables, claires et utiles.</p>
@@ -31,13 +31,13 @@ export function Footer() {
             ))}
           </ul>
         </div>
-        <div>
+        <div className="col-span-2 lg:col-span-1">
           <p className="tag mb-4 !text-violet-300">Contact</p>
           <ul className="space-y-3 text-sm">
-            <li><a href={`tel:+${site.phoneRaw}`} className="flex items-center gap-3 hover:text-white"><Phone className="h-4 w-4 text-spark" />{site.phone}</a></li>
-            <li><a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 hover:text-white"><WhatsAppIcon className="h-4 w-4 text-spark" />WhatsApp</a></li>
-            <li><a href={`mailto:${site.email}`} className="flex items-center gap-3 hover:text-white"><Mail className="h-4 w-4 text-spark" />{site.email}</a></li>
-            <li className="flex items-center gap-3"><MapPin className="h-4 w-4 text-spark" />{site.city}</li>
+            <li><a href={`tel:+${site.phoneRaw}`} className="flex items-center gap-3 hover:text-white"><Phone className="h-4 w-4 shrink-0 text-spark" />{site.phone}</a></li>
+            <li><a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 hover:text-white"><WhatsAppIcon className="h-4 w-4 shrink-0 text-spark" />WhatsApp</a></li>
+            <li><a href={`mailto:${site.email}`} className="flex items-center gap-3 hover:text-white"><Mail className="h-4 w-4 shrink-0 text-spark" />{site.email}</a></li>
+            <li className="flex items-center gap-3"><MapPin className="h-4 w-4 shrink-0 text-spark" />{site.city}</li>
           </ul>
           {site.socials.length > 0 && (
             <ul className="mt-5 flex gap-3 text-sm">

@@ -20,7 +20,7 @@ export default function AProposPage() {
       <PageHero tag="Qui sommes-nous" title="À propos d'Euliorix" intro="Une idée simple : transformer une idée en application web ou mobile fiable, claire et utile." />
 
       {/* Notre histoire */}
-      <section className="px-5 py-20 sm:px-8">
+      <section className="px-5 py-14 sm:py-20 sm:px-8">
         <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.2fr_1fr]">
           <Reveal>
             <p className="tag mb-3">Notre histoire</p>
@@ -66,7 +66,7 @@ export default function AProposPage() {
       </section>
 
       {/* Notre méthode */}
-      <section className="bg-lavande px-5 py-20 sm:px-8">
+      <section className="bg-lavande px-5 py-14 sm:py-20 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <SectionHeading tag="Notre méthode" title="Notre façon de travailler" intro="Un projet se construit par étapes, avec une validation à la fin de chacune. Pas de surprise." />
           <ol className="relative space-y-4 border-l-2 border-violet-100 pl-8 md:space-y-6">
@@ -84,7 +84,7 @@ export default function AProposPage() {
       </section>
 
       {/* Nos valeurs */}
-      <section className="px-5 py-20 sm:px-8">
+      <section className="px-5 py-14 sm:py-20 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <SectionHeading tag="Nos valeurs" title="Nos quatre valeurs, au quotidien" />
           <div className="grid gap-5 md:grid-cols-2">

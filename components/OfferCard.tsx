@@ -5,7 +5,7 @@ import { formatPrice, type offers } from "@/lib/data";
 export function OfferCard({ offer }: { offer: (typeof offers)[number] }) {
   const f = offer.featured;
   return (
-    <div className={`cut cut-lg relative flex h-full flex-col rounded-3xl p-8 ${f ? "bg-violet text-white shadow-2xl shadow-violet/30 lg:-my-4 lg:py-12" : "bg-lavande"}`}>
+    <div className={`cut cut-lg relative flex h-full flex-col rounded-3xl p-6 sm:p-8 ${f ? "bg-violet text-white shadow-2xl shadow-violet/30 lg:-my-4 lg:py-12" : "bg-lavande"}`}>
       <div className="flex items-center gap-3">
         <h3 className={`text-2xl font-bold ${f ? "!text-white" : ""}`}>{offer.name}</h3>
         {f && <span className="rounded-full bg-spark px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-nuit">Recommandé</span>}

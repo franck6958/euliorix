@@ -11,7 +11,7 @@ export function ProjectGallery() {
 
   return (
     <>
-      <div role="group" aria-label="Filtrer par type de projet" className="mb-10 flex flex-wrap gap-2">
+      <div role="group" aria-label="Filtrer par type de projet" className="snap-row -mx-5 mb-8 flex gap-2 px-5 sm:mx-0 sm:mb-10 sm:flex-wrap sm:px-0">
         {filters.map((f) => {
           const on = f === active;
           const count = f === "Tous" ? projects.length : projects.filter((p) => p.types.includes(f)).length;
@@ -21,7 +21,7 @@ export function ProjectGallery() {
               type="button"
               aria-pressed={on}
               onClick={() => setActive(f)}
-              className={`rounded-full px-5 py-2.5 font-display text-sm font-semibold transition-colors ${on ? "bg-violet text-white" : "bg-lavande text-violet hover:bg-violet-100"}`}
+              className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 font-display text-sm font-semibold transition-colors sm:px-5 sm:py-2.5 ${on ? "bg-violet text-white" : "bg-lavande text-violet hover:bg-violet-100"}`}
             >
               {f} <span className={`ml-1 font-mono text-xs ${on ? "text-spark" : "text-violet-500"}`}>{count}</span>
             </button>
@@ -29,7 +29,7 @@ export function ProjectGallery() {
         })}
       </div>
       <p className="sr-only" aria-live="polite">{list.length} réalisation(s) affichée(s)</p>
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
         {list.map((p, i) => (
           <ProjectCard key={p.slug} project={p} priority={i < 3} />
         ))}

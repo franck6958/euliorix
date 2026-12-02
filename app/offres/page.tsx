@@ -26,8 +26,8 @@ export default function OffresPage() {
       <PageHero tag="Offres et tarifs" title="Nos offres et nos tarifs" intro="Des prix clairs, affichés, pour que vous sachiez où vous mettez les pieds. Trois formules principales, puis des prestations complémentaires." />
 
       {/* Cartes de prix */}
-      <section className="px-5 py-20 sm:px-8">
-        <div className="mx-auto grid max-w-6xl items-stretch gap-6 lg:grid-cols-3">
+      <section className="px-5 py-14 sm:py-20 sm:px-8">
+        <div className="mx-auto grid max-w-6xl items-stretch gap-4 sm:gap-6 lg:grid-cols-3">
           {offers.map((o, i) => (
             <Reveal key={o.name} delay={i * 80}>
               <OfferCard offer={o} />
@@ -37,26 +37,26 @@ export default function OffresPage() {
       </section>
 
       {/* Tableau comparatif */}
-      <section className="px-5 pb-20 sm:px-8">
+      <section className="px-5 pb-14 sm:px-8 sm:pb-20">
         <div className="mx-auto max-w-6xl">
           <SectionHeading tag="Comparatif" title="Ce qui est inclus, formule par formule" />
           <div className="overflow-x-auto rounded-2xl ring-1 ring-violet-100">
-            <table className="w-full min-w-[640px] border-collapse text-left text-[15px]">
+            <table className="w-full border-collapse text-left text-[13px] sm:min-w-[640px] sm:text-[15px]">
               <caption className="sr-only">Comparatif des trois formules</caption>
               <thead>
                 <tr className="bg-violet text-white">
-                  <th scope="col" className="px-5 py-4 font-display font-semibold">Inclus</th>
+                  <th scope="col" className="px-3 py-3 font-display font-semibold sm:px-5 sm:py-4">Inclus</th>
                   {offers.map((o) => (
-                    <th key={o.name} scope="col" className="px-5 py-4 text-center font-display font-semibold">{o.name}</th>
+                    <th key={o.name} scope="col" className="px-1.5 py-3 text-center font-display text-[12px] font-semibold leading-tight sm:px-5 sm:py-4 sm:text-[15px]">{o.name.replace("-", "‑")}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {comparison.map((row, i) => (
                   <tr key={row.label} className={i % 2 ? "bg-lavande/60" : "bg-white"}>
-                    <th scope="row" className="border-t border-violet-100 px-5 py-3.5 font-medium">{row.label}</th>
+                    <th scope="row" className="border-t border-violet-100 px-3 py-3 font-medium leading-snug sm:px-5 sm:py-3.5">{row.label}</th>
                     {row.values.map((v, j) => (
-                      <td key={j} className={`border-t border-violet-100 px-5 py-3.5 text-center ${offers[j].featured ? "bg-violet-100/40" : ""}`}>
+                      <td key={j} className={`border-t border-violet-100 px-1.5 py-3 text-center leading-snug sm:px-5 sm:py-3.5 ${offers[j].featured ? "bg-violet-100/40" : ""}`}>
                         {v === true ? (
                           <Check className="mx-auto h-5 w-5 text-violet" strokeWidth={2.5} aria-label="Inclus" />
                         ) : v === false ? (
@@ -75,7 +75,7 @@ export default function OffresPage() {
       </section>
 
       {/* Autres prestations */}
-      <section className="bg-lavande px-5 py-20 sm:px-8">
+      <section className="bg-lavande px-5 py-14 sm:py-20 sm:px-8">
         <div className="mx-auto max-w-6xl">
           <SectionHeading tag="Prestations complémentaires" title="Nos autres prestations" intro="Pour les projets qui vont au-delà d'un site : applications, design, sécurité, communication et maintenance. Les tarifs sont indicatifs ; chaque projet fait l'objet d'un devis gratuit." />
           <div className="grid gap-4 md:grid-cols-2">
@@ -90,8 +90,8 @@ export default function OffresPage() {
             ))}
           </div>
 
-          <div className="mt-12 grid gap-6 md:grid-cols-2">
-            <div className="cut rounded-2xl bg-white p-7">
+          <div className="mt-8 grid gap-4 sm:mt-12 sm:gap-6 md:grid-cols-2">
+            <div className="cut rounded-2xl bg-white p-6 sm:p-7">
               <h3 className="text-xl font-bold">Comment ça se passe pour payer ?</h3>
               <ul className="mt-4 space-y-3">
                 {payment.map((p) => (
@@ -99,7 +99,7 @@ export default function OffresPage() {
                 ))}
               </ul>
             </div>
-            <div className="cut rounded-2xl bg-white p-7">
+            <div className="cut rounded-2xl bg-white p-6 sm:p-7">
               <h3 className="text-xl font-bold">À savoir</h3>
               <ul className="mt-4 space-y-3">
                 {goodToKnow.map((p) => (
@@ -112,13 +112,13 @@ export default function OffresPage() {
       </section>
 
       {/* FAQ */}
-      <section className="px-5 py-20 sm:px-8">
+      <section className="px-5 py-14 sm:py-20 sm:px-8">
         <div className="mx-auto max-w-3xl">
           <SectionHeading tag="Questions fréquentes" title="Vos questions, nos réponses" center />
           <div className="space-y-3">
             {faq.map((f) => (
-              <details key={f.q} className="group rounded-2xl bg-lavande p-6 open:bg-violet-100/50">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-[17px] font-semibold text-violet">
+              <details key={f.q} className="group rounded-2xl bg-lavande p-5 open:bg-violet-100/50 sm:p-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-[16px] font-semibold text-violet sm:text-[17px]">
                   {f.q}
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet text-white transition-transform group-open:rotate-45" aria-hidden>+</span>
                 </summary>

@@ -18,16 +18,21 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHero tag="Contact et devis" title="Parlons de votre projet" intro="Racontez-nous votre idée en quelques lignes. Le devis est gratuit et sans engagement." />
-      <section className="px-5 py-20 sm:px-8">
-        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[1.6fr_1fr]">
-          <div className="cut cut-lg rounded-3xl bg-lavande p-6 sm:p-10">
+      <section className="px-5 py-14 sm:py-20 sm:px-8">
+        <div className="mx-auto grid max-w-6xl gap-6 sm:gap-10 lg:grid-cols-[1.6fr_1fr]">
+          <div className="cut cut-lg rounded-3xl bg-lavande p-5 sm:p-10">
+            {/* Raccourci WhatsApp en tête de formulaire sur mobile */}
+            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="mb-6 flex items-center gap-3 rounded-xl bg-[#25D366] px-4 py-3 text-white lg:hidden">
+              <WhatsAppIcon className="h-7 w-7 shrink-0" />
+              <span className="text-[15px] leading-tight"><span className="block font-display font-bold">Plus rapide : WhatsApp</span><span className="text-[13px] text-white/90">Écrivez-nous directement</span></span>
+            </a>
             <h2 className="text-2xl font-bold">Demande de devis</h2>
             <p className="mt-2 text-[15px] text-nuit/70">Les champs marqués d&apos;un * sont obligatoires. Comptez 2 minutes.</p>
             <QuoteForm initialMessage={initialMessage} initialOffer={offre} />
           </div>
 
           <aside className="space-y-4">
-            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="cut flex items-center gap-4 rounded-2xl bg-[#25D366] p-6 text-white transition-transform hover:-translate-y-0.5">
+            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="cut hidden items-center gap-4 rounded-2xl bg-[#25D366] p-6 text-white lg:flex transition-transform hover:-translate-y-0.5">
               <WhatsAppIcon className="h-10 w-10 shrink-0" />
               <span>
                 <span className="block font-display text-lg font-bold">Écrivez-nous sur WhatsApp</span>

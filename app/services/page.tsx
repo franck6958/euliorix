@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowRight, Check } from "lucide-react";
 import { services } from "@/lib/data";
-import { PageHero } from "@/components/PageHero";
 import { IconBadge } from "@/components/Icon";
-import { Reveal } from "@/components/Reveal";
+import { Sparkle } from "@/components/Sparkle";
+import { ServicesExplorer } from "@/components/ServicesExplorer";
 import { CtaBanner } from "@/components/CtaBanner";
 
 export const metadata: Metadata = {
@@ -13,60 +11,60 @@ export const metadata: Metadata = {
   alternates: { canonical: "/services" },
 };
 
+// Position (en %) et inclinaison des six icônes flottantes de l'en-tête.
+const tiles = [
+  { x: 6, y: 6, r: -6 },
+  { x: 52, y: 0, r: 5 },
+  { x: 76, y: 34, r: -4 },
+  { x: 26, y: 40, r: 7 },
+  { x: 56, y: 68, r: -7 },
+  { x: 2, y: 72, r: 4 },
+];
+
 export default function ServicesPage() {
+  const title = ["Nos", "services"];
+
   return (
     <>
-      <PageHero tag="Nos services" title="Nos services" intro="Six domaines d'intervention, expliqués avec des mots simples. Pour chacun : ce que c'est, pour qui, et ce que vous y gagnez.">
-        <ul className="mt-10 flex flex-wrap gap-2">
-          {services.map((s) => (
-            <li key={s.slug}>
-              <a href={`#${s.slug}`} className="inline-block rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/15 hover:bg-white/20">
-                {s.title}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </PageHero>
+      <section className="relative overflow-hidden bg-violet text-white">
+        <div className="pattern pattern-drift absolute inset-0" aria-hidden />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pb-20 pt-36 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:pb-24">
+          <div>
+            <p className="tag hero-fade mb-4 !text-spark" style={{ "--d": 0 } as React.CSSProperties}>Nos services</p>
+            <h1 aria-label="Nos services" className="text-5xl font-extrabold !text-white sm:text-6xl">
+              {title.map((w, k) => (
+                <span key={w} aria-hidden className="mr-[0.25em] inline-block overflow-hidden align-top pb-[0.1em] -mb-[0.1em]">
+                  <span className="hero-word" style={{ "--d": 150 + k * 140 } as React.CSSProperties}>{w}</span>
+                </span>
+              ))}
+              <span className="hero-fade inline-block" style={{ "--d": 550 } as React.CSSProperties}>
+                <Sparkle className="ml-1 h-8 w-8 align-middle" />
+              </span>
+            </h1>
+            <p className="hero-fade mt-6 max-w-xl text-lg leading-relaxed text-white/80 sm:text-xl" style={{ "--d": 450 } as React.CSSProperties}>
+              Six domaines d&apos;intervention, expliqués avec des mots simples. Pour chacun : ce que c&apos;est, pour qui, et ce que vous y gagnez.
+            </p>
+            <p className="hero-fade mt-8 inline-flex items-center gap-2 text-sm font-medium text-white/60" style={{ "--d": 700 } as React.CSSProperties}>
+              <span className="scroll-hint" aria-hidden />
+              Faites défiler pour découvrir chaque service
+            </p>
+          </div>
 
-      <div className="mx-auto max-w-6xl space-y-6 px-5 py-20 sm:px-8">
-        {services.map((s) => (
-          <Reveal as="section" key={s.slug}>
-            <div id={s.slug} className="cut cut-lg scroll-mt-28 grid gap-10 rounded-3xl bg-lavande p-8 sm:p-12 lg:grid-cols-[1fr_1.1fr]">
-              <div>
-                <IconBadge name={s.icon} size="lg" />
-                <p className="tag mt-6">{s.tag}</p>
-                <h2 className="mt-2 text-2xl font-bold sm:text-3xl">{s.title}</h2>
-                <h3 className="mt-6 font-display text-sm font-bold uppercase tracking-wide !text-nuit/50">Ce que c&apos;est</h3>
-                <p className="mt-2 text-[16px] leading-relaxed text-nuit/80">{s.what}</p>
-                <h3 className="mt-6 font-display text-sm font-bold uppercase tracking-wide !text-nuit/50">Pour qui</h3>
-                <p className="mt-2 text-[16px] leading-relaxed text-nuit/80">{s.forWho}</p>
-              </div>
-              <div className="flex flex-col">
-                <div className="rounded-2xl bg-white p-7">
-                  <h3 className="font-display text-sm font-bold uppercase tracking-wide !text-nuit/50">Ce que vous obtenez</h3>
-                  <ul className="mt-4 space-y-3">
-                    {s.benefits.map((b) => (
-                      <li key={b} className="flex gap-3 text-[15px]">
-                        <Check className="mt-0.5 h-5 w-5 shrink-0 text-violet" strokeWidth={2.5} />
-                        {b}
-                      </li>
-                    ))}
-                  </ul>
+          {/* Les six services qui flottent */}
+          <div aria-hidden className="relative hidden h-[340px] lg:block">
+            <span className="absolute left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-spark/15 blur-3xl" />
+            {tiles.map((t, i) => (
+              <div key={i} className="hero-tile absolute" style={{ left: `${t.x}%`, top: `${t.y}%`, "--d": 300 + i * 120 } as React.CSSProperties}>
+                <div className="float-tile rounded-2xl bg-white p-3 shadow-xl shadow-nuit/30" style={{ "--r": `${t.r}deg`, "--fd": -i * 0.9 } as React.CSSProperties}>
+                  <IconBadge name={services[i].icon} size="lg" active={i === 1} />
                 </div>
-                {s.example && (
-                  <div className="mt-4 rounded-2xl border-l-4 border-violet bg-white/60 p-5">
-                    <p className="tag !text-xs">Un exemple</p>
-                    <p className="mt-1 text-[15px] text-nuit/80">{s.example}</p>
-                  </div>
-                )}
-                <Link href={`/contact?service=${encodeURIComponent(s.title)}`} className="btn-violet mt-6 self-start">
-                  Parler de mon projet <ArrowRight className="h-4 w-4" />
-                </Link>
               </div>
-            </div>
-          </Reveal>
-        ))}
-      </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <ServicesExplorer />
 
       <CtaBanner />
     </>
