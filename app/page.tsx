@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Check, CircleCheck } from "lucide-react";
-import { commitments, formatPrice, offers, projects, services, stats, steps, values, whatsappUrl } from "@/lib/data";
+import { commitments, formatPrice, offers, projects, services, stats, values, whatsappUrl } from "@/lib/data";
 import { IconBadge } from "@/components/Icon";
 import { Reveal } from "@/components/Reveal";
 import { SectionHeading } from "@/components/SectionHeading";
@@ -8,8 +8,10 @@ import { ProjectCard } from "@/components/ProjectCard";
 import { CtaBanner } from "@/components/CtaBanner";
 import { HeroShowcase } from "@/components/HeroShowcase";
 import { FounderNote } from "@/components/FounderNote";
+import { ProcessSteps } from "@/components/ProcessSteps";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { TypeWriter } from "@/components/TypeWriter";
+import { ClientMarquee } from "@/components/ClientMarquee";
 
 export default function Home() {
   return (
@@ -64,16 +66,7 @@ export default function Home() {
         </div>
 
         {/* Ils nous ont fait confiance */}
-        <div className="border-t border-violet-100 bg-white/60">
-          <div className="mx-auto flex max-w-6xl flex-col items-center gap-5 px-5 py-8 sm:px-8 md:flex-row md:justify-between">
-            <p className="shrink-0 font-mono text-xs uppercase tracking-wider text-nuit/50">Ils nous ont fait confiance</p>
-            <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
-              {projects.map((p) => (
-                <li key={p.slug} className="font-display text-lg font-bold text-nuit/35 transition-colors hover:text-violet">{p.name}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        <ClientMarquee />
       </section>
 
       {/* Chiffres clés */}
@@ -126,15 +119,7 @@ export default function Home() {
         <div className="pattern absolute inset-0" aria-hidden />
         <div className="relative mx-auto max-w-6xl">
           <SectionHeading light tag="Notre méthode" title="Comment ça se passe, concrètement" intro="Pas de boîte noire : à chaque étape, vous voyez, vous donnez votre avis, puis nous avançons ensemble." />
-          <ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {steps.map((s, i) => (
-              <Reveal as="li" key={s.title} delay={i * 90} className="cut relative rounded-2xl bg-white/[0.07] p-7 ring-1 ring-white/10">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-spark font-display text-base font-bold text-nuit">{i + 1}</span>
-                <h3 className="mt-5 text-xl font-bold !text-white">{s.title}</h3>
-                <p className="mt-3 text-[15px] leading-relaxed text-white/75">{s.text}</p>
-              </Reveal>
-            ))}
-          </ol>
+          <ProcessSteps />
         </div>
       </section>
 
