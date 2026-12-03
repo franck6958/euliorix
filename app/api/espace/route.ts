@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { InValue } from "@libsql/client";
 import { currentUser, type Profile } from "@/lib/auth";
 import { STAGES } from "@/lib/platform";
-import { addDays, all, db, ensureSchema, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
+import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -249,6 +249,3 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     await run("update invoices set status = 'payee', method = ?, paid_at = ? where id = ?", [txt(b.method, 50), now(), String(b.id)]);
   },
 };
-
-// Garantit le schéma au chargement du module (sans bloquer en cas d'erreur réseau ponctuelle).
-ensureSchema().catch(() => {});
