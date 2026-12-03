@@ -99,7 +99,7 @@ export function HeroShowcase() {
           {/* Légende */}
           <div className="flex items-end justify-between gap-4 px-5 pb-4 pt-4">
             <div key={index} className="min-w-0">
-              <p className="hs-line font-mono text-[11px] uppercase tracking-wider text-violet-500" style={{ animationDelay: "120ms" }}>
+              <p className="hs-line font-display text-xs font-bold uppercase tracking-wider text-violet-500" style={{ animationDelay: "120ms" }}>
                 {String(index + 1).padStart(2, "0")} — {current.kind}
               </p>
               <p className="hs-line mt-1 truncate font-display text-lg font-bold text-nuit" style={{ animationDelay: "220ms" }}>

@@ -35,6 +35,7 @@ export function ClientSpace() {
   const [modal, setModal] = useState<Modal>(null);
   const [toastMsg, setToast] = useState<string | null>(null);
   const [ticketSel, setTicketSel] = useState<string | null>(null);
+  const [ask, setAsk] = useState<{ msg: string; ok: string; onYes: () => void } | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number>(0);
 
@@ -80,11 +81,16 @@ export function ClientSpace() {
     go("dash");
   }
   function reset() {
-    if (!confirm("Remettre la démo à zéro ?")) return;
-    setS(seed());
-    setView("dash");
-    setModal(null);
-    toast("Démo remise à zéro");
+    setAsk({
+      msg: "Remettre la démo à zéro ?",
+      ok: "Remettre à zéro",
+      onYes: () => {
+        setS(seed());
+        setView("dash");
+        setModal(null);
+        toast("Démo remise à zéro");
+      },
+    });
   }
   function createQuote(cart: Cart) {
     if (!me) return;
@@ -500,9 +506,14 @@ export function ClientSpace() {
                   <b className="font-display text-xl">{fcfa(it.price)} <span className="text-sm font-medium text-nuit/50">/ mois</span></b>
                   {s.status === "actif" ? (
                     <button className="text-sm font-semibold text-violet hover:underline" onClick={() => {
-                      if (!confirm("Arrêter cet abonnement à la fin du mois ?")) return;
-                      update((st) => { st.subs.find((x) => x.id === s.id)!.status = "resilie"; });
-                      toast("Abonnement arrêté");
+                      setAsk({
+                        msg: "Arrêter cet abonnement à la fin du mois ?",
+                        ok: "Arrêter",
+                        onYes: () => {
+                          update((st) => { st.subs.find((x) => x.id === s.id)!.status = "resilie"; });
+                          toast("Abonnement arrêté");
+                        },
+                      });
                     }}>Arrêter</button>
                   ) : (
                     <button className={`btn-ghost ${SM}`} onClick={() => add(s.item)}>Reprendre</button>
@@ -810,6 +821,7 @@ export function ClientSpace() {
       </div>
 
       {modal && ModalLayer({ modal, close: () => setModal(null) })}
+      {ask && <ConfirmDialog msg={ask.msg} ok={ask.ok} onYes={() => { ask.onYes(); setAsk(null); }} onNo={() => setAsk(null)} />}
       {toastMsg && (
         <div role="status" className="es-toast fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-xl bg-nuit px-5 py-3 text-sm text-white shadow-2xl">{toastMsg}</div>
       )}
@@ -1031,5 +1043,33 @@ function PayForm({ i, onPay }: { i: Invoice; onPay: (method: string) => void }) 
       <button className="btn-spark mt-4 w-full">Payer {fcfa(i.amount)}</button>
       <p className="mt-3 text-center text-xs text-nuit/45">Démonstration : aucun paiement réel.</p>
     </form>
+  );
+}
+
+/* ---------- Confirmation aux couleurs du site ---------- */
+function ConfirmDialog({ msg, ok, onYes, onNo }: { msg: string; ok: string; onYes: () => void; onNo: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onNo();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onNo]);
+  return (
+    <div className="es-fade fixed inset-0 z-[80] grid place-items-center bg-nuit/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onNo()}>
+      <div role="alertdialog" aria-modal="true" aria-label={msg} className="es-pop w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="flex items-start gap-4">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-lavande text-violet">
+            <RotateCcw className="h-5 w-5" />
+          </span>
+          <div>
+            <h3 className="font-display text-lg font-bold">Confirmation</h3>
+            <p className="mt-1 text-[15px] text-nuit/70">{msg}</p>
+          </div>
+        </div>
+        <div className="mt-6 flex justify-end gap-3">
+          <button onClick={onNo} className="btn-ghost px-5 py-2.5">Annuler</button>
+          <button onClick={onYes} autoFocus className="btn-violet px-5 py-2.5">{ok}</button>
+        </div>
+      </div>
+    </div>
   );
 }
