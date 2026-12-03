@@ -1,0 +1,254 @@
+import { NextResponse } from "next/server";
+import type { InValue } from "@libsql/client";
+import { currentUser, type Profile } from "@/lib/auth";
+import { STAGES } from "@/lib/platform";
+import { addDays, all, db, ensureSchema, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const STAGE_NAMES = STAGES;
+
+class Refus extends Error {}
+const bool = (v: unknown) => Number(v) === 1;
+const txt = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+
+/* =================== Lecture =================== */
+export async function GET() {
+  const me = await currentUser();
+  if (!me) return NextResponse.json({ user: null });
+  const team = me.role === "equipe";
+  const mine = team ? "" : " where client_id = ?";
+  const a: InValue[] = team ? [] : [me.id];
+
+  const [profiles, projects, events, deliverables, quotes, invoices, tickets, messages, leads] = await Promise.all([
+    team ? all<Profile>("select * from profiles order by created_at desc") : all<Profile>("select * from profiles where id = ?", [me.id]),
+    all<Record<string, unknown>>(`select * from projects${mine} order by created_at desc`, a),
+    all<Record<string, unknown>>(`select e.* from project_events e join projects p on p.id = e.project_id${team ? "" : " where p.client_id = ?"} order by e.created_at`, a),
+    all<Record<string, unknown>>(`select d.* from deliverables d join projects p on p.id = d.project_id${team ? "" : " where p.client_id = ?"} order by d.created_at`, a),
+    all<Record<string, unknown>>(`select * from quotes${mine} order by created_at desc`, a),
+    all<Record<string, unknown>>(`select * from invoices${mine} order by created_at desc`, a),
+    all<Record<string, unknown>>(`select * from tickets${mine} order by created_at desc`, a),
+    all<Record<string, unknown>>(`select m.* from messages m join tickets t on t.id = m.ticket_id${team ? "" : " where t.client_id = ?"} order by m.created_at`, a),
+    team ? all<Record<string, unknown>>("select * from leads order by created_at desc") : Promise.resolve([]),
+  ]);
+
+  return NextResponse.json({
+    user: { id: me.id },
+    data: {
+      profiles: profiles.map((p) => ({ ...p, notif_wa: bool(p.notif_wa), notif_mail: bool(p.notif_mail) })),
+      projects: projects.map((p) => ({
+        ...p,
+        project_events: events.filter((e) => e.project_id === p.id),
+        deliverables: deliverables.filter((d) => d.project_id === p.id),
+      })),
+      quotes: quotes.map((q) => ({ ...q, lines: JSON.parse(String(q.lines || "[]")) })),
+      invoices,
+      tickets: tickets.map((t) => ({ ...t, messages: messages.filter((m) => m.ticket_id === t.id).map((m) => ({ ...m, from_team: bool(m.from_team) })) })),
+      leads,
+    },
+  });
+}
+
+/* =================== Actions =================== */
+type Body = Record<string, unknown> & { action?: string };
+
+export async function POST(req: Request) {
+  const me = await currentUser();
+  if (!me) return NextResponse.json({ error: "Votre session a expiré. Reconnectez-vous." }, { status: 401 });
+  try {
+    const b = (await req.json()) as Body;
+    const handler = b.action ? ACTIONS[b.action] : undefined;
+    if (!handler) throw new Refus("Action inconnue");
+    const result = await handler(me, b);
+    return NextResponse.json({ ok: true, ...(result ?? {}) });
+  } catch (e) {
+    if (e instanceof Refus) return NextResponse.json({ error: e.message }, { status: 400 });
+    console.error("[espace]", e);
+    return NextResponse.json({ error: "Une erreur est survenue. Réessayez dans un instant." }, { status: 500 });
+  }
+}
+
+const needTeam = (me: Profile) => {
+  if (me.role !== "equipe") throw new Refus("Action réservée à l'équipe");
+};
+const event = (projectId: string, body: string) =>
+  run("insert into project_events(id, project_id, body, created_at) values (?,?,?,?)", [uid(), projectId, body.slice(0, 500), now()]);
+
+/** Livrable en attente de validation, appartenant au client connecté. */
+async function ownPendingDeliverable(me: Profile, id: unknown) {
+  const d = await one<{ id: string; project_id: string; name: string; mods_left: number }>(
+    "select d.id, d.project_id, d.name, p.mods_left from deliverables d join projects p on p.id = d.project_id where d.id = ? and p.client_id = ? and d.status = 'a_valider'",
+    [String(id), me.id],
+  );
+  if (!d) throw new Refus("Élément introuvable");
+  return d;
+}
+
+async function ticketAllowed(me: Profile, id: unknown) {
+  const t = await one<{ id: string; client_id: string }>("select id, client_id from tickets where id = ?", [String(id)]);
+  if (!t || (t.client_id !== me.id && me.role !== "equipe")) throw new Refus("Demande introuvable");
+  return t;
+}
+
+type QuoteLine = { name?: string; price?: number; q?: number; unit?: string; base?: boolean; days?: number };
+function checkLines(lines: unknown): QuoteLine[] {
+  if (!Array.isArray(lines) || lines.length === 0 || lines.length > 30) throw new Refus("Demande invalide");
+  return lines as QuoteLine[];
+}
+
+const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, unknown> | void>> = {
+  /* ----- Projets (équipe) ----- */
+  async "project.stage"(me, b) {
+    needTeam(me);
+    const stage = Math.min(STAGE_NAMES.length - 1, Math.max(0, Math.round(Number(b.stage))));
+    const r = await run("update projects set stage = ? where id = ?", [stage, String(b.id)]);
+    if (!r.rowsAffected) throw new Refus("Projet introuvable");
+    await event(String(b.id), `Étape « ${STAGE_NAMES[stage]} » commencée`);
+  },
+  async "project.event"(me, b) {
+    needTeam(me);
+    const body = txt(b.body, 500);
+    if (!body) throw new Refus("Texte manquant");
+    await event(String(b.pid), body);
+  },
+  async "deliverable.add"(me, b) {
+    needTeam(me);
+    const name = txt(b.name, 200);
+    const url = /^https?:\/\//i.test(String(b.url || "")) ? txt(b.url, 1000) : "";
+    if (!name) throw new Refus("Nom manquant");
+    await run("insert into deliverables(id, project_id, name, url, created_at) values (?,?,?,?,?)", [uid(), String(b.pid), name, url, now()]);
+    await event(String(b.pid), `Nouveau dépôt : ${name}`);
+  },
+
+  /* ----- Livrables (client) ----- */
+  async "deliverable.validate"(me, b) {
+    const d = await ownPendingDeliverable(me, b.id);
+    await run("update deliverables set status = 'valide' where id = ?", [d.id]);
+    await event(d.project_id, `${d.name} : validé par le client`);
+  },
+  async "deliverable.changes"(me, b) {
+    const d = await ownPendingDeliverable(me, b.id);
+    if (Number(d.mods_left) <= 0) throw new Refus("Plus de série de modifications incluse");
+    await db().batch([
+      { sql: "update deliverables set status = 'modifs', note = ? where id = ?", args: [txt(b.note, 2000), d.id] },
+      { sql: "update projects set mods_left = mods_left - 1 where id = ?", args: [d.project_id] },
+      { sql: "insert into project_events(id, project_id, body, created_at) values (?,?,?,?)", args: [uid(), d.project_id, `Modifications demandées sur « ${d.name} »`, now()] },
+    ], "write");
+  },
+
+  /* ----- Demandes d'aide ----- */
+  async "ticket.create"(me, b) {
+    const subject = txt(b.subject, 200), body = txt(b.body, 5000);
+    if (!subject || !body) throw new Refus("Sujet et message requis");
+    const id = uid();
+    await run("insert into tickets(id, client_id, subject, created_at) values (?,?,?,?)", [id, me.id, subject, now()]);
+    await run("insert into messages(id, ticket_id, author_id, from_team, body, created_at) values (?,?,?,?,?,?)", [uid(), id, me.id, me.role === "equipe" ? 1 : 0, body, now()]);
+    return { id };
+  },
+  async "ticket.reply"(me, b) {
+    const t = await ticketAllowed(me, b.id);
+    const body = txt(b.body, 5000);
+    if (!body) throw new Refus("Message vide");
+    await run("insert into messages(id, ticket_id, author_id, from_team, body, created_at) values (?,?,?,?,?,?)", [uid(), t.id, me.id, me.role === "equipe" ? 1 : 0, body, now()]);
+    await run("update tickets set status = 'ouvert' where id = ?", [t.id]);
+  },
+  async "ticket.resolve"(me, b) {
+    const t = await ticketAllowed(me, b.id);
+    await run("update tickets set status = 'resolu' where id = ?", [t.id]);
+  },
+
+  /* ----- Profil (le rôle et l'e-mail ne sont jamais modifiables ici) ----- */
+  async "profile.update"(me, b) {
+    await run("update profiles set full_name = ?, company = ?, phone = ? where id = ?", [txt(b.full_name, 100), txt(b.company, 100), txt(b.phone, 30), me.id]);
+  },
+  async "profile.notif"(me, b) {
+    const col = b.key === "notif_wa" ? "notif_wa" : b.key === "notif_mail" ? "notif_mail" : null;
+    if (!col) throw new Refus("Préférence inconnue");
+    await run(`update profiles set ${col} = ? where id = ?`, [b.value ? 1 : 0, me.id]);
+  },
+
+  /* ----- Demandes du site (équipe) ----- */
+  async "lead.status"(me, b) {
+    needTeam(me);
+    const status = ["nouveau", "contacte", "converti"].includes(String(b.status)) ? String(b.status) : null;
+    if (!status) throw new Refus("Statut invalide");
+    await run("update leads set status = ? where id = ?", [status, String(b.id)]);
+  },
+
+  /* ----- Devis ----- */
+  async "quote.request"(me, b) {
+    const lines = checkLines(b.lines);
+    const number = await nextNumber("DEV");
+    await run("insert into quotes(id, number, client_id, status, lines, created_at) values (?,?,?,?,?,?)", [uid(), number, me.id, "demande", JSON.stringify(lines), now()]);
+    return { number };
+  },
+  async "quote.create"(me, b) {
+    needTeam(me);
+    const lines = checkLines(b.lines);
+    if (!(await one("select id from profiles where id = ?", [String(b.client)]))) throw new Refus("Client introuvable");
+    const number = await nextNumber("DEV");
+    await run("insert into quotes(id, number, client_id, status, lines, created_at) values (?,?,?,?,?,?)", [uid(), number, String(b.client), "a_signer", JSON.stringify(lines), now()]);
+  },
+  async "quote.status"(me, b) {
+    needTeam(me);
+    const status = ["a_signer", "refuse"].includes(String(b.status)) ? String(b.status) : null;
+    if (!status) throw new Refus("Statut invalide");
+    await run("update quotes set status = ? where id = ?", [status, String(b.id)]);
+  },
+  async "quote.sign"(me, b) {
+    const signer = txt(b.signer, 100);
+    if (signer.length < 2) throw new Refus("Signature manquante");
+    const q = await one<{ id: string; number: string; client_id: string; lines: string }>(
+      "select id, number, client_id, lines from quotes where id = ? and client_id = ? and status = 'a_signer'",
+      [String(b.id), me.id],
+    );
+    if (!q) throw new Refus("Devis introuvable ou déjà signé");
+
+    let once = 0, month = 0, days = 14, main: string | null = null;
+    for (const l of JSON.parse(q.lines) as QuoteLine[]) {
+      const amount = Math.round(Number(l.price) || 0) * (Number(l.q) || 1);
+      if (l.unit === "mois") month += amount;
+      else {
+        once += amount;
+        if (main === null || l.base) main = String(l.name ?? "");
+        days = Math.max(days, Number(l.days) || 14);
+      }
+    }
+
+    // Le statut ne change que s'il est encore « à signer » : protège contre une double signature.
+    const signed = await run("update quotes set status = 'signe', signer = ?, signed_at = ? where id = ? and status = 'a_signer'", [signer, now(), q.id]);
+    if (!signed.rowsAffected) throw new Refus("Devis déjà signé");
+
+    if (once > 0) {
+      const company = me.company || me.full_name || me.email || me.phone;
+      const pid = uid();
+      await run("insert into projects(id, client_id, name, start_date, eta, created_at) values (?,?,?,?,?,?)", [pid, q.client_id, `${main} · ${company}`, todayISO(), addDays(days), now()]);
+      await event(pid, `Devis ${q.number} signé en ligne`);
+      await run("update quotes set project_id = ? where id = ?", [pid, q.id]);
+    }
+    const amount = Math.floor(once / 2) + month;
+    if (amount > 0) {
+      const label = once > 0 ? `Acompte 50 % · ${main}${month > 0 ? " + 1er mois" : ""}` : "Abonnement · 1er mois";
+      await run("insert into invoices(id, number, client_id, quote_id, label, amount, due, created_at) values (?,?,?,?,?,?,?,?)", [uid(), await nextNumber("FAC"), q.client_id, q.id, label, amount, addDays(7), now()]);
+    }
+  },
+
+  /* ----- Factures (équipe) ----- */
+  async "invoice.create"(me, b) {
+    needTeam(me);
+    const label = txt(b.label, 200);
+    const amount = Math.max(0, Math.round(Number(b.amount) || 0));
+    const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.due)) ? String(b.due) : addDays(7);
+    if (!label) throw new Refus("Libellé manquant");
+    if (!(await one("select id from profiles where id = ?", [String(b.client)]))) throw new Refus("Client introuvable");
+    await run("insert into invoices(id, number, client_id, label, amount, due, created_at) values (?,?,?,?,?,?,?)", [uid(), await nextNumber("FAC"), String(b.client), label, amount, due, now()]);
+  },
+  async "invoice.pay"(me, b) {
+    needTeam(me);
+    await run("update invoices set status = 'payee', method = ?, paid_at = ? where id = ?", [txt(b.method, 50), now(), String(b.id)]);
+  },
+};
+
+// Garantit le schéma au chargement du module (sans bloquer en cas d'erreur réseau ponctuelle).
+ensureSchema().catch(() => {});

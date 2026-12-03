@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { budgets, delays, projectTypes } from "@/lib/data";
 import { Sparkle } from "@/components/Sparkle";
+import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 
 type Status = "idle" | "sending" | "sent" | "error";
 
@@ -11,12 +12,19 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
   const startedAt = useRef(Date.now());
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const turnstile = useRef<TurnstileHandle>(null);
 
   const defaultType =
     initialOffer === "E-commerce" ? "Boutique en ligne" : initialOffer === "Site dynamique" ? "Site dynamique" : initialOffer === "One Page" ? "Site web vitrine" : "";
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!captcha) {
+      setStatus("error");
+      setError("Merci de patienter : la vérification anti-robot n'est pas encore terminée.");
+      return;
+    }
     setStatus("sending");
     setError("");
     const data = Object.fromEntries(new FormData(e.currentTarget).entries());
@@ -24,13 +32,14 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
       const res = await fetch("/api/devis", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, elapsed: Date.now() - startedAt.current }),
+        body: JSON.stringify({ ...data, captcha, elapsed: Date.now() - startedAt.current }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "L'envoi a échoué.");
       setStatus("sent");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
+      turnstile.current?.reset(); // un jeton ne sert qu'une fois
       setStatus("error");
       setError(err instanceof Error ? err.message : "L'envoi a échoué.");
     }
@@ -99,6 +108,10 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
         </span>
       </label>
 
+      <div className="sm:col-span-2 sm:max-w-sm">
+        <Turnstile ref={turnstile} onToken={setCaptcha} />
+      </div>
+
       {status === "error" && (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 sm:col-span-2">
           {error} Vous pouvez réessayer, ou nous écrire directement sur WhatsApp.
@@ -106,7 +119,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
       )}
 
       <div className="sm:col-span-2">
-        <button type="submit" disabled={status === "sending"} className="btn-spark w-full disabled:opacity-60 sm:w-auto">
+        <button type="submit" disabled={status === "sending" || !captcha} className="btn-spark w-full disabled:opacity-60 sm:w-auto">
           {status === "sending" ? (<><Loader2 className="h-4 w-4 animate-spin" /> Envoi en cours…</>) : (<>Envoyer ma demande <ArrowRight className="h-4 w-4" /></>)}
         </button>
       </div>

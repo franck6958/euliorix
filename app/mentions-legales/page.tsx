@@ -14,6 +14,7 @@ export default function MentionsLegales() {
         <li>Activité : ingénierie logicielle, création de sites web et d&apos;applications</li>
         <li>Pays : {site.city}</li>
         <li>Téléphone : {site.phone}</li>
+        <li>WhatsApp : {site.whatsapp}</li>
         <li>E-mail : <a href={`mailto:${site.email}`}>{site.email}</a></li>
         <li>Responsable de la publication : à compléter</li>
       </ul>

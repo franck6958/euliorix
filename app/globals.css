@@ -111,6 +111,22 @@
 .typewriter-live { grid-area: 1 / 1; }
 .typewriter-ghost { visibility: hidden; }
 
+/* Cartes logo clients qui défilent en continu */
+.cm-marquee {
+  overflow: hidden;
+  padding-block: 10px; /* place pour l'élévation au survol */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+}
+.cm-track { display: flex; width: max-content; animation: marquee 45s linear infinite; }
+.cm-marquee:hover .cm-track, .cm-marquee:focus-within .cm-track { animation-play-state: paused; }
+.cm-list { display: flex; gap: 0.75rem; padding-right: 0.75rem; }
+@media (prefers-reduced-motion: reduce) {
+  .cm-marquee { overflow-x: auto; }
+  .cm-track { animation: none; }
+  .cm-track > .cm-list[aria-hidden], .cm-list > [data-copy] { display: none; }
+}
+
 /* Bandeau de logos clients : défilement continu, les logos glissent sous l'intitulé */
 @keyframes marquee {
   from { transform: translateX(0); }
@@ -350,7 +366,14 @@
 @keyframes ab-word { from { transform: translateY(115%); } to { transform: none; } }
 
 /* Surligneur orange sur la phrase clé */
-.ab-mark { background: linear-gradient(transparent 58%, rgba(255,157,0,.38) 58%, rgba(255,157,0,.38) 92%, transparent 92%) no-repeat; background-size: 100% 100%; }
+.ab-mark {
+  background: linear-gradient(transparent 50%, rgba(255,157,0,.38) 50%, rgba(255,157,0,.38) 96%, transparent 96%) no-repeat left center;
+  background-size: 100% 100%;
+  padding: 0 .2em;
+  margin: 0 -.1em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .js .ab-mark { background-size: 0% 100%; }
 .ab.is-in .ab-mark { animation: ab-mark 1s cubic-bezier(.6,0,.2,1) both; animation-delay: calc(var(--d, 0) * 1ms); }
 @keyframes ab-mark { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }

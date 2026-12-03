@@ -40,8 +40,11 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
               </span>
             </a>
             <div className="cut space-y-5 rounded-2xl bg-white p-6 ring-1 ring-violet-100">
-              <ContactLine icon={<Phone className="h-5 w-5" />} label="Téléphone">
+              <ContactLine icon={<Phone className="h-5 w-5" />} label="Téléphone (appels)">
                 <a href={`tel:+${site.phoneRaw}`} className="hover:text-violet">{site.phone}</a>
+              </ContactLine>
+              <ContactLine icon={<WhatsAppIcon className="h-5 w-5" />} label="WhatsApp (messages)">
+                <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="hover:text-violet">{site.whatsapp}</a>
               </ContactLine>
               <ContactLine icon={<Mail className="h-5 w-5" />} label="E-mail">
                 <a href={`mailto:${site.email}`} className="hover:text-violet">{site.email}</a>

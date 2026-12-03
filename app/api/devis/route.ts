@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { budgets, delays, projectTypes, site } from "@/lib/data";
+import { clientIp, verifyTurnstile } from "@/lib/turnstile";
+import { now as nowISO, run as dbRun, uid } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -34,6 +36,11 @@ export async function POST(req: Request) {
   // Anti-spam : champ piège rempli, ou formulaire envoyé en moins de 3 secondes.
   if (str(body.website, 200) || Number(body.elapsed) < 3000) {
     return NextResponse.json({ ok: true });
+  }
+
+  // Anti-robot Cloudflare Turnstile
+  if (!(await verifyTurnstile(body.captcha, clientIp(req)))) {
+    return NextResponse.json({ error: "La vérification anti-robot a échoué. Merci de réessayer." }, { status: 400 });
   }
 
   const d = {
@@ -74,16 +81,12 @@ export async function POST(req: Request) {
   }
 
   // 1 bis. Enregistrement dans la base de l'espace client (visible côté équipe, rubrique « Demandes du site »).
-  const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://vcxgazcyunqjtxzdagqc.supabase.co";
-  const sbKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_myjU-4niirVEuCJVH9Ef5w_9cmucizY";
   try {
-    const res = await fetch(`${sbUrl}/rest/v1/leads`, {
-      method: "POST",
-      headers: { apikey: sbKey, "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ name: d.name, email: d.email, phone: d.phone, project_type: d.projectType, budget: d.budget, delay: d.delay, message: d.message }),
-    });
-    if (res.ok) stored = true;
-    else console.error("[devis] Supabase", res.status, await res.text());
+    await dbRun(
+      "insert into leads(id, name, email, phone, project_type, budget, delay, message, created_at) values (?,?,?,?,?,?,?,?,?)",
+      [uid(), d.name, d.email, d.phone, d.projectType, d.budget || "", d.delay || "", d.message || "", nowISO()],
+    );
+    stored = true;
   } catch (e) {
     console.error("[devis] enregistrement en base impossible", e);
   }

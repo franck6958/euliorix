@@ -7,8 +7,12 @@ export const site = {
   tagline: "Du code qui prend vie.",
   description:
     "Euliorix conçoit et développe vos sites web, applications web et mobiles : fiables, clairs et utiles. Prix affichés, délais tenus, sans jargon.",
-  phone: "+237 640 633 308",
-  phoneRaw: "237640633308",
+  // Appels
+  phone: "+237 651 555 403",
+  phoneRaw: "237651555403",
+  // WhatsApp uniquement
+  whatsapp: "+237 690 984 289",
+  whatsappRaw: "237690984289",
   email: "contact@euliorix.com",
   // À COMPLÉTER : ville
   city: "Cameroun",
@@ -19,7 +23,7 @@ export const site = {
 };
 
 export const whatsappUrl = (msg = site.whatsappMessage) =>
-  `https://wa.me/${site.phoneRaw}?text=${encodeURIComponent(msg)}`;
+  `https://wa.me/${site.whatsappRaw}?text=${encodeURIComponent(msg)}`;
 
 export const nav = [
   { href: "/services", label: "Services" },

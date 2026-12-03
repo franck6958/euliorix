@@ -1,0 +1,29 @@
+import { NextResponse } from "next/server";
+import { AuthError, checkCode, createProfile, createSession, findByEmail } from "@/lib/auth";
+
+export const runtime = "nodejs";
+
+/** Vérifie le code reçu, crée l'espace si besoin, puis ouvre la session. */
+export async function POST(req: Request) {
+  try {
+    const b = (await req.json()) as { channel?: string; target?: string; code?: string; meta?: { full_name?: string; company?: string; phone?: string } };
+    const code = String(b.code || "");
+    if (!/^\d{6}$/.test(code)) throw new AuthError("Le code contient 6 chiffres.");
+    const meta = b.meta || {};
+
+    let user;
+    if (b.channel === "email") {
+      const email = String(b.target || "").trim().toLowerCase();
+      await checkCode(`mail:${email}`, code);
+      user = (await findByEmail(email)) ?? (await createProfile({ ...meta, email }));
+    } else {
+      throw new AuthError("Demande invalide.");
+    }
+    await createSession(user.id);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    if (e instanceof AuthError) return NextResponse.json({ error: e.message }, { status: 400 });
+    console.error("[auth/verify]", e);
+    return NextResponse.json({ error: "Une erreur est survenue. Réessayez dans un instant." }, { status: 500 });
+  }
+}

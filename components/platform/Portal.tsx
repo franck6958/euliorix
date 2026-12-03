@@ -1,6 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, Check, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
   Plus, Printer, Receipt, RefreshCw, User as UserIcon, Users, X,
@@ -8,10 +7,10 @@ import {
 import { site, whatsappUrl } from "@/lib/data";
 import { STAGES, defaultCatalog, fcfa, linesTotals, quoteLines, type Cart, type QuoteLine } from "@/lib/platform";
 import { fdate, initials } from "@/lib/demo";
-import { supabase } from "@/lib/supabase";
 import { Configurator } from "./Configurator";
 import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
+import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 
 /* ---------- Types des données en base ---------- */
 type Profile = { id: string; email: string; full_name: string; company: string; phone: string; role: "client" | "equipe"; notif_wa: boolean; notif_mail: boolean; created_at: string };
@@ -43,9 +42,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : "");
 const sumOf = (xs: { amount: number }[]) => xs.reduce((n, x) => n + x.amount, 0);
 const ERR: [RegExp, string][] = [
-  [/signups not allowed|user not found/i, "Aucun espace n'existe encore avec cette adresse. Choisissez « Créer mon espace »."],
+  [/signups not allowed|user not found/i, "Aucun espace n'existe encore avec ces informations. Choisissez « Créer mon espace »."],
   [/rate limit|too many|security purposes/i, "Trop de demandes en peu de temps. Réessayez dans quelques minutes."],
   [/invalid.*email|email.*invalid/i, "Cette adresse e-mail ne semble pas valide."],
+  [/token has expired|invalid.*(otp|token)|otp.*(expired|invalid)/i, "Code incorrect ou expiré. Vérifiez les chiffres ou demandez un nouveau code."],
 ];
 const nice = (e: unknown) => {
   const m = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
@@ -71,47 +71,166 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
   );
 }
 
+/* ---------- Échanges avec le serveur (base Turso, jamais appelée depuis le navigateur) ---------- */
+type Result = { error: string | null; [k: string]: unknown };
+async function post(url: string, body: unknown): Promise<Result> {
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { ...json, error: res.ok ? null : String(json.error || "Une erreur est survenue") };
+  } catch {
+    return { error: "Connexion impossible. Vérifiez votre accès à Internet." };
+  }
+}
+/** Action dans l'espace : le serveur vérifie les droits (client ou équipe) avant d'écrire. */
+const act = (action: string, payload: Record<string, unknown> = {}) => post("/api/espace", { action, ...payload });
+const signOut = () => post("/api/auth/logout", {}).then(() => window.location.reload());
+
 /* =================================================================== */
 export function Portal() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
-  useEffect(() => {
-    const sb = supabase();
-    sb.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
-  }, []);
+  const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
+  const [initial, setInitial] = useState<{ uid: string; data: Data } | null>(null);
 
-  if (session === undefined) {
+  const check = useCallback(async () => {
+    try {
+      const r = await fetch("/api/espace", { cache: "no-store" });
+      const j = (await r.json()) as { user: { id: string } | null; data?: Data };
+      if (j.user && j.data) setInitial({ uid: j.user.id, data: j.data });
+      setSignedIn(Boolean(j.user));
+    } catch {
+      setSignedIn(false);
+    }
+  }, []);
+  useEffect(() => { check(); }, [check]);
+
+  if (signedIn === undefined) {
     return <div className="flex h-64 items-center justify-center rounded-3xl bg-lavande/60"><div className="h-9 w-9 animate-spin rounded-full border-4 border-violet-100 border-t-violet" /></div>;
   }
-  return session ? <Workspace session={session} /> : <AuthCard />;
+  return signedIn && initial ? <Workspace uid={initial.uid} initial={initial.data} /> : <AuthCard onSignedIn={check} />;
 }
 
-/* ---------- Connexion / inscription par lien e-mail ---------- */
-function AuthCard() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/* ---------- Connexion / inscription : Google ou code par e-mail (gratuits) ---------- */
 
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
+function GoogleIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden className={className}>
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
+  );
+}
+
+/** Six cases pour le code reçu par e-mail : saisie, collage et retour arrière fluides. */
+function OtpInput({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const boxes = useRef<(HTMLInputElement | null)[]>([]).current;
+  const set = (i: number, d: string) => {
+    const chars = value.padEnd(6, " ").split("");
+    chars[i] = d || " ";
+    onChange(chars.join("").replace(/\s+$/, ""));
+  };
+  return (
+    <div className="flex justify-between gap-2" onPaste={(e) => {
+      const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+      if (!digits) return;
+      e.preventDefault();
+      onChange(digits);
+      boxes[Math.min(digits.length, 5)]?.focus();
+    }}>
+      {Array.from({ length: 6 }, (_, i) => (
+        <input
+          key={i}
+          ref={(el) => { boxes[i] = el; }}
+          value={value[i]?.trim() || ""}
+          disabled={disabled}
+          autoFocus={i === 0}
+          inputMode="numeric"
+          autoComplete={i === 0 ? "one-time-code" : "off"}
+          maxLength={1}
+          aria-label={`Chiffre ${i + 1} du code`}
+          onChange={(e) => {
+            const d = e.target.value.replace(/\D/g, "").slice(-1);
+            set(i, d);
+            if (d) boxes[i + 1]?.focus();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && !value[i]?.trim()) boxes[i - 1]?.focus();
+            if (e.key === "ArrowLeft") boxes[i - 1]?.focus();
+            if (e.key === "ArrowRight") boxes[i + 1]?.focus();
+          }}
+          className="h-14 w-full min-w-0 rounded-xl border-2 border-violet-100 bg-white text-center font-display text-2xl font-bold text-violet transition-colors focus:border-violet focus:bg-lavande/50 focus:outline-none disabled:opacity-60"
+        />
+      ))}
+    </div>
+  );
+}
+
+type Pending = { target: string; meta?: Record<string, string> };
+
+function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [busy, setBusy] = useState<"google" | "send" | "verify" | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [code, setCode] = useState("");
+  const [wait, setWait] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const turnstile = useRef<TurnstileHandle>(null);
+
+  // Retour de Google en échec (?erreur=google)
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("erreur") === "google") {
+      setError("La connexion avec Google n'a pas abouti (ou n'est pas encore activée). Recevez plutôt un code par e-mail.");
+      u.searchParams.delete("erreur");
+      window.history.replaceState(null, "", u.toString());
+    }
+  }, []);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = window.setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [wait]);
+
+  function google() {
+    setBusy("google");
+    setError(null);
+    window.location.href = "/api/auth/google";
+  }
+
+  async function sendCode(p: Pending) {
+    setError(null);
+    if (!captcha) return setError("Merci de patienter : la vérification anti-robot n'est pas encore terminée.");
+    setBusy("send");
+    const { error } = await post("/api/auth/code", { channel: "email", target: p.target, mode, captcha });
+    turnstile.current?.reset(); // un jeton ne sert qu'une fois : on en prépare un nouveau
+    setBusy(null);
+    if (error) return setError(nice(error));
+    setPending(p);
+    setCode("");
+    setWait(60);
+  }
+
+  async function verify(token: string) {
+    if (!pending || token.length !== 6) return;
+    setBusy("verify");
+    setError(null);
+    const { error } = await post("/api/auth/verify", { channel: "email", target: pending.target, code: token, meta: pending.meta });
+    setBusy(null);
+    if (error) { setError(nice(error)); setCode(""); return; }
+    onSignedIn();
+  }
+
+  function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-    const email = d.email.trim().toLowerCase();
-    setBusy(true);
-    setError(null);
-    const { error } = await supabase().auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: `${window.location.origin}/espace-client`,
-        shouldCreateUser: mode === "signup",
-        data: mode === "signup" ? { full_name: d.name?.trim(), company: d.company?.trim(), phone: d.phone?.trim() } : undefined,
-      },
-    });
-    setBusy(false);
-    if (error) setError(nice(error));
-    else setSent(email);
+    const meta = mode === "signup" ? { full_name: d.name?.trim() || "", company: d.company?.trim() || "", phone: d.phone?.trim() || "" } : undefined;
+    return sendCode({ target: d.email.trim().toLowerCase(), meta });
   }
+
+  const reset = () => { setPending(null); setCode(""); setError(null); };
 
   return (
     <div className="es-pop cut cut-lg grid overflow-hidden rounded-3xl ring-1 ring-violet-100 lg:grid-cols-[1fr_1.1fr]">
@@ -119,7 +238,7 @@ function AuthCard() {
         <p className="tag !text-spark">Espace client</p>
         <h2 className="mt-3 text-2xl font-bold !text-white sm:text-3xl">Accédez à votre espace</h2>
         <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/80">
-          Pas de mot de passe à retenir : entrez votre adresse e-mail, nous vous envoyons un lien de connexion. Il suffit de cliquer dessus.
+          Pas de mot de passe à retenir : connectez-vous avec votre compte Google, ou recevez un code de confirmation par e-mail.
         </p>
         <ul className="mt-6 space-y-2 text-[14px] text-white/85">
           {["Suivez l'avancement de votre projet", "Validez ou commentez les maquettes", "Signez vos devis, retrouvez vos factures", "Écrivez à l'équipe"].map((x) => (
@@ -127,14 +246,36 @@ function AuthCard() {
           ))}
         </ul>
       </div>
+
       <div className="bg-white p-8 sm:p-12">
-        {sent ? (
-          <div className="es-pop text-center">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-lavande text-violet"><Mail className="h-7 w-7" /></span>
-            <h3 className="mt-4 font-display text-xl font-bold">Regardez votre boîte mail</h3>
-            <p className="mt-2 text-[15px] text-nuit/70">Nous avons envoyé un lien de connexion à <b className="text-nuit">{sent}</b>. Ouvrez l&apos;e-mail et cliquez sur le lien.</p>
-            <p className="mt-3 text-[13px] text-nuit/55">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables, ou recommencez.</p>
-            <button className="btn-ghost mt-5" onClick={() => setSent(null)}>Recommencer</button>
+        {pending ? (
+          <div className="es-pop">
+            <button onClick={reset} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-violet hover:underline"><ArrowLeft className="h-4 w-4" /> Changer d&apos;adresse</button>
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-lavande text-violet"><Mail className="h-7 w-7" /></span>
+            <h3 className="mt-4 font-display text-xl font-bold">Entrez le code reçu par e-mail</h3>
+            <p className="mt-2 text-[15px] text-nuit/70">
+              Nous venons d&apos;envoyer un code à 6 chiffres à <b className="break-all text-nuit">{pending.target}</b>.
+              <span className="mt-1 block text-[13px] text-nuit/55">Pensez à regarder dans les courriers indésirables.</span>
+            </p>
+            <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); verify(code); }}>
+              <OtpInput value={code} disabled={busy === "verify"} onChange={(v) => { setCode(v); setError(null); if (v.length === 6) verify(v); }} />
+              {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+              <button disabled={busy !== null || code.length !== 6} className="btn-violet w-full disabled:opacity-60">
+                {busy === "verify" ? "Vérification…" : "Confirmer et entrer"} <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+            {/* Vérification discrète pour « Renvoyer le code » : ne s'affiche que si Cloudflare a un doute */}
+            <Turnstile ref={turnstile} appearance="interaction-only" onToken={setCaptcha} className="mt-4" />
+            <p className="mt-4 text-center text-[13px] text-nuit/60">
+              Pas reçu ?{" "}
+              {wait > 0 ? (
+                <span>Nouveau code possible dans <b className="font-display text-violet">{wait} s</b></span>
+              ) : (
+                <button onClick={() => sendCode(pending)} disabled={busy !== null} className="inline-flex items-center gap-1 font-semibold text-violet hover:underline">
+                  <RefreshCw className="h-3.5 w-3.5" /> Renvoyer le code
+                </button>
+              )}
+            </p>
           </div>
         ) : (
           <>
@@ -145,23 +286,40 @@ function AuthCard() {
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={google}
+              disabled={busy !== null}
+              className="flex w-full items-center justify-center gap-3 rounded-xl border-2 border-violet-100 bg-white px-6 py-3 font-display text-[15px] font-semibold text-nuit transition-all hover:-translate-y-0.5 hover:border-violet hover:bg-lavande/60 disabled:opacity-60"
+            >
+              <GoogleIcon className="h-5 w-5" />
+              {busy === "google" ? "Ouverture de Google…" : mode === "login" ? "Continuer avec Google" : "Créer mon espace avec Google"}
+            </button>
+
+            <div className="my-6 flex items-center gap-4 text-[12px] font-semibold uppercase tracking-wider text-nuit/40">
+              <span className="h-px flex-1 bg-violet-100" />ou par e-mail<span className="h-px flex-1 bg-violet-100" />
+            </div>
+
             <form onSubmit={submit} className="space-y-3.5">
               {mode === "signup" && (
-                <>
+                <div className="grid gap-3.5 sm:grid-cols-2">
                   <label className="block text-sm font-semibold">Nom complet *<input name="name" required maxLength={100} autoComplete="name" className="field mt-1.5" /></label>
-                  <div className="grid gap-3.5 sm:grid-cols-2">
-                    <label className="block text-sm font-semibold">Entreprise ou projet<input name="company" maxLength={100} autoComplete="organization" className="field mt-1.5" /></label>
-                    <label className="block text-sm font-semibold">Téléphone (WhatsApp) *<input name="phone" required maxLength={30} inputMode="tel" autoComplete="tel" className="field mt-1.5" /></label>
-                  </div>
-                </>
+                  <label className="block text-sm font-semibold">Entreprise ou projet<input name="company" maxLength={100} autoComplete="organization" className="field mt-1.5" /></label>
+                </div>
               )}
+
               <label className="block text-sm font-semibold">Adresse e-mail *<input name="email" type="email" required autoComplete="email" placeholder="vous@exemple.com" className="field mt-1.5" /></label>
+              {mode === "signup" && <label className="block text-sm font-semibold">Téléphone (WhatsApp)<input name="phone" maxLength={30} inputMode="tel" autoComplete="tel" placeholder="6 90 98 42 89" className="field mt-1.5" /></label>}
+
               {mode === "signup" && (
                 <label className="flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte que mes informations servent à suivre mon projet. <a href="/confidentialite" className="font-semibold text-violet underline">Confidentialité</a></label>
               )}
+              <Turnstile ref={turnstile} onToken={(t) => { setCaptcha(t); if (t) setError(null); }} />
               {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-              <button disabled={busy} className="btn-violet w-full disabled:opacity-60">
-                {busy ? "Envoi…" : "Recevoir mon lien de connexion"} <ArrowRight className="h-4 w-4" />
+
+              <button disabled={busy !== null || !captcha} className="btn-violet w-full disabled:opacity-60">
+                {busy === "send" ? "Envoi…" : "Recevoir mon code par e-mail"} <ArrowRight className="h-4 w-4" />
               </button>
             </form>
           </>
@@ -172,10 +330,8 @@ function AuthCard() {
 }
 
 /* ---------- Espace connecté ---------- */
-function Workspace({ session }: { session: Session }) {
-  const sb = supabase();
-  const uid = session.user.id;
-  const [data, setData] = useState<Data | null>(null);
+function Workspace({ uid, initial }: { uid: string; initial: Data }) {
+  const [data, setData] = useState<Data | null>(initial);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState("dash");
   const [modal, setModal] = useState<Modal>(null);
@@ -184,37 +340,17 @@ function Workspace({ session }: { session: Session }) {
   const [ticketSel, setTicketSel] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [profiles, projects, quotes, invoices, tickets, leads] = await Promise.all([
-      sb.from("profiles").select("*").order("created_at", { ascending: false }),
-      sb.from("projects").select("*, project_events(*), deliverables(*)").order("created_at", { ascending: false }),
-      sb.from("quotes").select("*").order("created_at", { ascending: false }),
-      sb.from("invoices").select("*").order("created_at", { ascending: false }),
-      sb.from("tickets").select("*, messages(*)").order("created_at", { ascending: false }),
-      sb.from("leads").select("*").order("created_at", { ascending: false }),
-    ]);
-    const err = [profiles, projects, quotes, invoices, tickets].find((r) => r.error)?.error;
-    if (err) {
-      setLoadError(nice(err));
-      return;
+    try {
+      const r = await fetch("/api/espace", { cache: "no-store" });
+      const j = (await r.json()) as { user: { id: string } | null; data?: Data; error?: string };
+      if (!j.user) return window.location.reload(); // session expirée
+      if (!r.ok || !j.data) throw new Error(j.error || "Erreur serveur");
+      setLoadError(null);
+      setData(j.data);
+    } catch (e) {
+      setLoadError(nice(e));
     }
-    setLoadError(null);
-    setData({
-      profiles: profiles.data as Profile[],
-      projects: (projects.data as Project[]).map((p) => ({
-        ...p,
-        project_events: [...p.project_events].sort((a, b) => a.created_at.localeCompare(b.created_at)),
-        deliverables: [...p.deliverables].sort((a, b) => a.created_at.localeCompare(b.created_at)),
-      })),
-      quotes: quotes.data as Quote[],
-      invoices: invoices.data as Invoice[],
-      tickets: (tickets.data as Ticket[]).map((t) => ({ ...t, messages: [...t.messages].sort((a, b) => a.created_at.localeCompare(b.created_at)) })),
-      leads: (leads.data as Lead[]) ?? [],
-    });
-  }, [sb]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  }, []);
 
   function toast(m: string) {
     setToast(m);
@@ -244,7 +380,7 @@ function Workspace({ session }: { session: Session }) {
         <p className="text-nuit/70">Impossible de charger votre espace : {loadError}</p>
         <div className="mt-4 flex justify-center gap-2">
           <button className="btn-violet" onClick={load}><RefreshCw className="h-4 w-4" /> Réessayer</button>
-          <button className="btn-ghost" onClick={() => sb.auth.signOut()}>Se déconnecter</button>
+          <button className="btn-ghost" onClick={signOut}>Se déconnecter</button>
         </div>
       </Card>
     );
@@ -267,11 +403,7 @@ function Workspace({ session }: { session: Session }) {
   /* ----- Actions partagées ----- */
   const moveStage = (p: Project, d: number) => {
     const stage = Math.min(STAGES.length - 1, Math.max(0, p.stage + d));
-    return run(async () => {
-      const r = await sb.from("projects").update({ stage }).eq("id", p.id);
-      if (r.error) return r;
-      return sb.from("project_events").insert({ project_id: p.id, body: `Étape « ${STAGES[stage]} » commencée` });
-    }, `Projet passé à « ${STAGES[stage]} »`);
+    return run(() => act("project.stage", { id: p.id, stage }), `Projet passé à « ${STAGES[stage]} »`);
   };
 
   /* ----- Navigation ----- */
@@ -486,7 +618,7 @@ function Workspace({ session }: { session: Session }) {
                       : (
                         <div className="flex gap-2">
                           <button className={`btn-ghost ${SM}`} disabled={busy || p.mods_left <= 0} onClick={() => setModal({ k: "modifs", id: d.id })}>Demander des changements</button>
-                          <button className={`btn-violet ${SM}`} disabled={busy} onClick={() => run(() => sb.rpc("validate_deliverable", { p_id: d.id }), "Merci ! L'équipe est prévenue.")}><Check className="h-4 w-4" /> Valider</button>
+                          <button className={`btn-violet ${SM}`} disabled={busy} onClick={() => run(() => act("deliverable.validate", { id: d.id }),"Merci ! L'équipe est prévenue.")}><Check className="h-4 w-4" /> Valider</button>
                         </div>
                       )}
                   </div>
@@ -590,7 +722,7 @@ function Workspace({ session }: { session: Session }) {
               <CardHead
                 title={cur.subject}
                 right={cur.status === "ouvert"
-                  ? <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => sb.from("tickets").update({ status: "resolu" }).eq("id", cur.id))}>C&apos;est réglé</button>
+                  ? <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => act("ticket.resolve", { id: cur.id }))}>C&apos;est réglé</button>
                   : <Badge tone="ok">Réglé</Badge>}
               />
               <div className="flex max-h-96 flex-col gap-2.5 overflow-auto p-1">
@@ -610,9 +742,7 @@ function Workspace({ session }: { session: Session }) {
                 const body = String(new FormData(f).get("t")).trim();
                 if (!body) return;
                 const ok = await run(async () => {
-                  const r = await sb.from("messages").insert({ ticket_id: cur.id, body });
-                  if (r.error || cur.status === "ouvert") return r;
-                  return sb.from("tickets").update({ status: "ouvert" }).eq("id", cur.id);
+                  return act("ticket.reply", { id: cur.id, body });
                 });
                 if (ok) f.reset();
               }}>
@@ -634,7 +764,7 @@ function Workspace({ session }: { session: Session }) {
           <form className="space-y-3" onSubmit={(e) => {
             e.preventDefault();
             const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-            run(() => sb.from("profiles").update({ full_name: d.full_name.trim().slice(0, 100), company: d.company.trim().slice(0, 100), phone: d.phone.trim().slice(0, 30) }).eq("id", uid), "Informations enregistrées");
+            run(() => act("profile.update", { full_name: d.full_name, company: d.company, phone: d.phone }),"Informations enregistrées");
           }}>
             {([["full_name", "Nom complet", me!.full_name], ["company", "Entreprise", me!.company], ["phone", "Téléphone (WhatsApp)", me!.phone]] as const).map(([k, l, v]) => (
               <label key={k} className="block text-sm font-semibold">{l}<input name={k} defaultValue={v} className="field mt-1.5" /></label>
@@ -648,7 +778,7 @@ function Workspace({ session }: { session: Session }) {
           {([["notif_wa", "Messages WhatsApp (maquettes, factures)"], ["notif_mail", "Récapitulatif par e-mail"]] as const).map(([k, l]) => (
             <label key={k} className="flex cursor-pointer items-center justify-between gap-4 py-2.5 text-[15px]">
               {l}
-              <input type="checkbox" className="h-5 w-5 accent-violet" checked={me![k]} onChange={(e) => run(() => sb.from("profiles").update({ [k]: e.target.checked }).eq("id", uid), "Préférence enregistrée")} />
+              <input type="checkbox" className="h-5 w-5 accent-violet" checked={me![k]} onChange={(e) => run(() => act("profile.notif", { key: k, value: e.target.checked }),"Préférence enregistrée")} />
             </label>
           ))}
         </Card>
@@ -671,7 +801,7 @@ function Workspace({ session }: { session: Session }) {
             <td className="whitespace-nowrap text-right">
               {l.phone && <a className={`btn-ghost ${SM}`} target="_blank" rel="noopener noreferrer" href={`https://wa.me/${l.phone.replace(/\D/g, "")}`} aria-label="WhatsApp"><WhatsAppIcon className="h-4 w-4" /></a>}{" "}
               {l.status !== "converti" && (
-                <button className={`${l.status === "nouveau" ? "btn-ghost" : "btn-violet"} ${SM}`} disabled={busy} onClick={() => run(() => sb.from("leads").update({ status: l.status === "nouveau" ? "contacte" : "converti" }).eq("id", l.id))}>
+                <button className={`${l.status === "nouveau" ? "btn-ghost" : "btn-violet"} ${SM}`} disabled={busy} onClick={() => run(() => act("lead.status", { id: l.id, status: l.status === "nouveau" ? "contacte" : "converti" }))}>
                   {l.status === "nouveau" ? "Contacté" : "Devenu client"}
                 </button>
               )}
@@ -725,7 +855,7 @@ function Workspace({ session }: { session: Session }) {
         <p className="mb-5 text-[15px] text-nuit/60">Composez votre projet et envoyez-le. Nous vérifions tout, puis le devis arrive ici, prêt à être signé. Pour le sur mesure, nous vous appelons d&apos;abord.</p>
         <Configurator onSubmit={(cart: Cart) => {
           const lines = quoteLines(cart, defaultCatalog());
-          run(() => sb.rpc("request_quote", { p_lines: lines }), "Demande envoyée. Nous revenons vers vous avec le devis.").then((ok) => ok && go("devis"));
+          run(() => act("quote.request", { lines }),"Demande envoyée. Nous revenons vers vous avec le devis.").then((ok) => ok && go("devis"));
         }} submitLabel="Envoyer ma demande" dark />
       </>
     ),
@@ -745,7 +875,7 @@ function Workspace({ session }: { session: Session }) {
             <form className="mt-5" onSubmit={async (e) => {
               e.preventDefault();
               const signer = String(new FormData(e.currentTarget).get("sig"));
-              const ok = await run(() => sb.rpc("sign_quote", { p_quote: q.id, p_signer: signer }), "Devis signé, merci ! Votre projet démarre.");
+              const ok = await run(() => act("quote.sign", { id: q.id, signer }),"Devis signé, merci ! Votre projet démarre.");
               if (ok) go("factures");
             }}>
               <label className="block text-sm font-semibold">Signature : tapez votre nom complet
@@ -760,8 +890,8 @@ function Workspace({ session }: { session: Session }) {
               {!isTeam && q.status === "a_signer" && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
               {isTeam && q.status === "demande" && (
                 <>
-                  <button className={`btn-violet ${SM}`} disabled={busy} onClick={() => run(() => sb.from("quotes").update({ status: "a_signer" }).eq("id", q.id), "Devis envoyé au client").then(close)}>Envoyer au client pour signature</button>
-                  <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => sb.from("quotes").update({ status: "refuse" }).eq("id", q.id), "Demande refusée").then(close)}>Refuser</button>
+                  <button className={`btn-violet ${SM}`} disabled={busy} onClick={() => run(() => act("quote.status", { id: q.id, status: "a_signer" }),"Devis envoyé au client").then(close)}>Envoyer au client pour signature</button>
+                  <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => act("quote.status", { id: q.id, status: "refuse" }),"Demande refusée").then(close)}>Refuser</button>
                 </>
               )}
             </div>
@@ -814,7 +944,7 @@ function Workspace({ session }: { session: Session }) {
           <form onSubmit={(e) => {
             e.preventDefault();
             const method = String(new FormData(e.currentTarget).get("method"));
-            run(() => sb.from("invoices").update({ status: "payee", method, paid_at: new Date().toISOString() }).eq("id", i.id), "Paiement enregistré").then(close);
+            run(() => act("invoice.pay", { id: i.id, method }),"Paiement enregistré").then(close);
           }}>
             <label className="block text-sm font-semibold">Payé par
               <select name="method" className="field mt-1.5">{["Orange Money", "MTN MoMo", "Virement", "Espèces", "Carte"].map((x) => <option key={x}>{x}</option>)}</select>
@@ -830,7 +960,7 @@ function Workspace({ session }: { session: Session }) {
           <form onSubmit={(e) => {
             e.preventDefault();
             const note = String(new FormData(e.currentTarget).get("note"));
-            run(() => sb.rpc("request_changes", { p_id: m.id, p_note: note }), "Demande envoyée à l'équipe").then(close);
+            run(() => act("deliverable.changes", { id: m.id, note }),"Demande envoyée à l'équipe").then(close);
           }}>
             <label className="block text-sm font-semibold">Qu&apos;est-ce qui doit changer ?
               <textarea name="note" required rows={4} maxLength={2000} placeholder="Par exemple : agrandir le logo, changer la photo d'accueil…" className="field mt-1.5" />
@@ -847,14 +977,9 @@ function Workspace({ session }: { session: Session }) {
           <form onSubmit={(e) => {
             e.preventDefault();
             const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-            run(async () => {
-              if (isDel) {
-                const r = await sb.from("deliverables").insert({ project_id: m.pid, name: d.name.trim(), url: safeUrl(d.url.trim()) });
-                if (r.error) return r;
-                return sb.from("project_events").insert({ project_id: m.pid, body: `Nouveau dépôt : ${d.name.trim()}` });
-              }
-              return sb.from("project_events").insert({ project_id: m.pid, body: d.name.trim() });
-            }, isDel ? "Déposé. Le client le voit dans son espace." : "Ajouté à l'historique").then(close);
+            run(() => isDel
+              ? act("deliverable.add", { pid: m.pid, name: d.name, url: safeUrl(d.url.trim()) })
+              : act("project.event", { pid: m.pid, body: d.name }),isDel ? "Déposé. Le client le voit dans son espace." : "Ajouté à l'historique").then(close);
           }}>
             <label className="block text-sm font-semibold">{isDel ? "Nom" : "Ce que le client doit savoir"}
               <input name="name" required maxLength={200} placeholder={isDel ? "Par exemple : maquettes de la page d'accueil" : "Par exemple : textes reçus, merci !"} className="field mt-1.5" />
@@ -872,11 +997,10 @@ function Workspace({ session }: { session: Session }) {
             e.preventDefault();
             const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
             run(async () => {
-              const r = await sb.from("tickets").insert({ client_id: uid, subject: d.subject.trim() }).select("id").single();
-              if (r.error) return r;
-              setTicketSel(r.data.id);
-              return sb.from("messages").insert({ ticket_id: r.data.id, body: d.t.trim() });
-            }, "Message envoyé. Nous vous répondons rapidement.").then(close);
+              const r = await act("ticket.create", { subject: d.subject, body: d.t });
+              if (!r.error && typeof r.id === "string") setTicketSel(r.id);
+              return r;
+            },"Message envoyé. Nous vous répondons rapidement.").then(close);
           }}>
             <label className="block text-sm font-semibold">Sujet<input name="subject" required minLength={2} maxLength={150} className="field mt-1.5" /></label>
             <label className="mt-3 block text-sm font-semibold">Message<textarea name="t" required rows={4} maxLength={3000} className="field mt-1.5" /></label>
@@ -892,7 +1016,7 @@ function Workspace({ session }: { session: Session }) {
           <form onSubmit={(e) => {
             e.preventDefault();
             const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-            run(() => sb.from("invoices").insert({ client_id: d.client, label: d.label.trim(), amount: Math.max(0, Math.round(Number(d.amount))), due: d.due }), "Facture créée, le client la voit dans son espace").then(close);
+            run(() => act("invoice.create", { client: d.client, label: d.label, amount: d.amount, due: d.due }),"Facture créée, le client la voit dans son espace").then(close);
           }} className="space-y-3">
             <label className="block text-sm font-semibold">Client
               <select name="client" required defaultValue={m.client ?? ""} className="field mt-1.5">
@@ -919,7 +1043,7 @@ function Workspace({ session }: { session: Session }) {
               <button onClick={close} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white hover:bg-violet-100"><X className="h-4 w-4" /></button>
             </div>
             <Configurator dark submitLabel="Envoyer au client pour signature" onSubmit={(cart) => {
-              run(() => sb.from("quotes").insert({ client_id: m.client, status: "a_signer", lines: quoteLines(cart, defaultCatalog()) }), "Devis envoyé, le client peut le signer").then(close);
+              run(() => act("quote.create", { client: m.client, lines: quoteLines(cart, defaultCatalog()) }),"Devis envoyé, le client peut le signer").then(close);
             }} />
           </div>
         </div>
@@ -953,7 +1077,7 @@ function Workspace({ session }: { session: Session }) {
           </nav>
           <div className="mt-2 flex gap-1 border-t border-white/10 pt-2 lg:flex-col">
             {!isTeam && <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-white/60 hover:bg-white/5 hover:text-white"><WhatsAppIcon className="h-[18px] w-[18px]" /> WhatsApp</a>}
-            <button onClick={() => sb.auth.signOut()} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-white/60 hover:bg-white/5 hover:text-white"><LogOut className="h-[18px] w-[18px]" /> Se déconnecter</button>
+            <button onClick={signOut} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-white/60 hover:bg-white/5 hover:text-white"><LogOut className="h-[18px] w-[18px]" /> Se déconnecter</button>
           </div>
         </aside>
         <div className="@container min-w-0 p-4 sm:p-7">

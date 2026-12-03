@@ -1,0 +1,164 @@
+// Accès à la base Turso. À n'utiliser que côté serveur : le jeton donne un accès complet à la base.
+import { createClient, type Client, type InValue } from "@libsql/client";
+
+let client: Client | null = null;
+let ready: Promise<void> | null = null;
+
+const SCHEMA = [
+  `create table if not exists profiles (
+    id text primary key,
+    email text not null default '',
+    full_name text not null default '',
+    company text not null default '',
+    phone text not null default '',
+    role text not null default 'client' check (role in ('client','equipe')),
+    notif_wa integer not null default 1,
+    notif_mail integer not null default 1,
+    created_at text not null
+  )`,
+  `create index if not exists profiles_email on profiles(email)`,
+  `create index if not exists profiles_phone on profiles(phone)`,
+  `create table if not exists projects (
+    id text primary key,
+    client_id text not null references profiles(id) on delete cascade,
+    name text not null,
+    stage integer not null default 0,
+    start_date text not null,
+    eta text,
+    mods_left integer not null default 2,
+    created_at text not null
+  )`,
+  `create table if not exists project_events (
+    id text primary key,
+    project_id text not null references projects(id) on delete cascade,
+    body text not null,
+    created_at text not null
+  )`,
+  `create table if not exists deliverables (
+    id text primary key,
+    project_id text not null references projects(id) on delete cascade,
+    name text not null,
+    url text not null default '',
+    status text not null default 'a_valider',
+    note text not null default '',
+    created_at text not null
+  )`,
+  `create table if not exists quotes (
+    id text primary key,
+    number text not null,
+    client_id text not null references profiles(id) on delete cascade,
+    status text not null default 'demande',
+    lines text not null default '[]',
+    signer text,
+    signed_at text,
+    project_id text,
+    created_at text not null
+  )`,
+  `create table if not exists invoices (
+    id text primary key,
+    number text not null,
+    client_id text not null references profiles(id) on delete cascade,
+    quote_id text,
+    label text not null,
+    amount integer not null,
+    due text not null,
+    status text not null default 'a_payer',
+    paid_at text,
+    method text,
+    created_at text not null
+  )`,
+  `create table if not exists tickets (
+    id text primary key,
+    client_id text not null references profiles(id) on delete cascade,
+    subject text not null,
+    status text not null default 'ouvert',
+    created_at text not null
+  )`,
+  `create table if not exists messages (
+    id text primary key,
+    ticket_id text not null references tickets(id) on delete cascade,
+    author_id text not null,
+    from_team integer not null default 0,
+    body text not null,
+    created_at text not null
+  )`,
+  `create table if not exists leads (
+    id text primary key,
+    name text not null,
+    email text not null default '',
+    phone text not null default '',
+    project_type text not null default '',
+    budget text not null default '',
+    delay text not null default '',
+    message text not null default '',
+    status text not null default 'nouveau',
+    created_at text not null
+  )`,
+  `create table if not exists counters (name text primary key, value integer not null)`,
+  // Connexion
+  `create table if not exists sessions (
+    token_hash text primary key,
+    user_id text not null references profiles(id) on delete cascade,
+    expires_at text not null,
+    created_at text not null
+  )`,
+  `create table if not exists login_codes (
+    target text primary key,
+    code_hash text not null,
+    expires_at text not null,
+    attempts integer not null default 0,
+    sent_at text not null
+  )`,
+];
+
+export function db() {
+  if (!client) {
+    const url = process.env.TURSO_DATABASE_URL;
+    if (!url) throw new Error("TURSO_DATABASE_URL manquant");
+    client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+  }
+  return client;
+}
+
+/** Crée les tables au premier appel (idempotent). */
+export function ensureSchema() {
+  if (!ready) {
+    ready = db()
+      .batch(SCHEMA.map((sql) => ({ sql, args: [] })), "write")
+      .then(() => undefined)
+      .catch((e) => {
+        ready = null;
+        throw e;
+      });
+  }
+  return ready;
+}
+
+export const uid = () => crypto.randomUUID();
+export const now = () => new Date().toISOString();
+export const todayISO = () => new Date().toISOString().slice(0, 10);
+export const addDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+
+export async function all<T>(sql: string, args: InValue[] = []): Promise<T[]> {
+  await ensureSchema();
+  const r = await db().execute({ sql, args });
+  return r.rows.map((row) => ({ ...row }) as T);
+}
+export async function one<T>(sql: string, args: InValue[] = []): Promise<T | null> {
+  return (await all<T>(sql, args))[0] ?? null;
+}
+export async function run(sql: string, args: InValue[] = []) {
+  await ensureSchema();
+  return db().execute({ sql, args });
+}
+
+/** Numéro suivant pour les devis (DEV-2026-0001) et les factures (FAC-2026-0001). */
+export async function nextNumber(prefix: "DEV" | "FAC") {
+  await ensureSchema();
+  const r = await db().execute({
+    sql: "insert into counters(name, value) values (?, 1) on conflict(name) do update set value = value + 1 returning value",
+    args: [prefix],
+  });
+  const n = Number(r.rows[0].value);
+  return `${prefix}-${new Date().getFullYear()}-${String(n).padStart(4, "0")}`;
+}
