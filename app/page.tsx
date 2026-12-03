@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, CircleCheck } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { commitments, formatPrice, offers, projects, services, stats, values, whatsappUrl } from "@/lib/data";
 import { IconBadge } from "@/components/Icon";
 import { Reveal } from "@/components/Reveal";
@@ -18,12 +18,17 @@ export default function Home() {
     <>
       {/* 1. L'accroche */}
       <section className="relative overflow-hidden bg-lavande pt-[72px]">
-        <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-20">
+        {/* Fond : grille discrète + halos */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(95,29,109,.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(95,29,109,.06)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_70%_60%_at_60%_40%,#000_30%,transparent_80%)]" />
+        <div aria-hidden className="pointer-events-none absolute -right-40 top-10 h-[520px] w-[520px] rounded-full bg-violet-300/30 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute right-40 top-64 h-72 w-72 rounded-full bg-spark/15 blur-3xl" />
+
+        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[1fr_1.05fr] lg:gap-16 lg:pb-28 lg:pt-20">
           <div>
-            <h1 className="text-5xl font-extrabold leading-[1.04] sm:text-6xl lg:text-[4.25rem]">
+            <h1 className="text-5xl font-extrabold leading-[1.04] tracking-tight sm:text-6xl lg:text-[4.25rem]">
               <TypeWriter text="Du code qui prend vie." delay={400} />
             </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-nuit/75 sm:text-xl">
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-nuit/70 sm:text-xl">
               Vous avez une idée ? Nous en faisons un <strong className="font-semibold text-nuit">site web ou une application</strong> qui
               fonctionne vraiment, en vous expliquant chaque étape avec des mots simples.
             </p>
@@ -35,33 +40,30 @@ export default function Home() {
                 Voir les réalisations
               </Link>
             </div>
-            <ul className="mt-9 flex flex-wrap gap-x-6 gap-y-2 text-[15px] text-nuit/70">
+            <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-nuit/60">
               {["Prix affichés", "Devis gratuit", "Suivi après la livraison"].map((t) => (
-                <li key={t} className="flex items-center gap-2">
+                <li key={t} className="flex items-center gap-1.5">
                   <Check className="h-4 w-4 text-violet" strokeWidth={2.5} /> {t}
                 </li>
               ))}
             </ul>
+
+            <dl className="mt-10 grid max-w-md grid-cols-3 divide-x divide-violet-100 border-t border-violet-100 pt-6">
+              {[stats[0], stats[2], stats[3]].map((s, i) => (
+                <div key={s.label} className={i ? "pl-4 sm:pl-5" : "pr-4"}>
+                  <dt className="sr-only">{s.label}</dt>
+                  <dd>
+                    <span className="block font-display text-2xl font-extrabold text-violet">{s.value}</span>
+                    <span className="mt-0.5 block text-xs leading-snug text-nuit/55">{s.label}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          {/* Visuel : un cahier dont les pages tournent sur nos réalisations */}
-          <div className="relative mx-auto w-full max-w-[540px] pt-4 sm:px-6">
+          {/* Visuel : nos réalisations dans une fenêtre de navigateur */}
+          <div className="relative mx-auto w-full max-w-[580px]">
             <HeroShowcase />
-
-            <div className="absolute -left-2 bottom-24 z-20 hidden w-[250px] rounded-2xl rounded-bl-md bg-white p-4 shadow-xl shadow-violet/20 ring-1 ring-violet-100 sm:block lg:-left-10">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet font-display text-sm font-bold text-white">E</span>
-                <div className="leading-tight">
-                  <p className="font-display text-sm font-bold text-nuit">Euliorix</p>
-                  <p className="text-xs text-[#1da851]">en ligne</p>
-                </div>
-              </div>
-              <p className="mt-3 text-[14px] leading-snug text-nuit/80">Bonjour ! Racontez-nous votre idée, on vous répond sous 24 h.</p>
-            </div>
-
-            <div className="absolute -right-2 top-20 z-20 hidden items-center gap-2 rounded-full bg-nuit px-4 py-2 text-sm font-medium text-white shadow-lg sm:flex lg:-right-8">
-              <CircleCheck className="h-4 w-4 text-spark" /> Adapté au mobile
-            </div>
           </div>
         </div>
 
