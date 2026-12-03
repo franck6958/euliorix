@@ -6,6 +6,7 @@ import { OfferCard } from "@/components/OfferCard";
 import { Stage } from "@/components/AboutMotion";
 import { SectionHeading } from "@/components/SectionHeading";
 import { CtaBanner } from "@/components/CtaBanner";
+import { Configurator } from "@/components/platform/Configurator";
 
 export const metadata: Metadata = {
   title: "Offres et tarifs : site One Page, site dynamique, e-commerce",
@@ -38,8 +39,20 @@ export default function OffresPage() {
         </div>
       </section>
 
+      {/* Simulateur de prix */}
+      <section id="simulateur" className="scroll-mt-24 bg-lavande/60 px-5 py-14 sm:px-8 sm:py-20">
+        <div className="mx-auto max-w-6xl">
+          <SectionHeading
+            tag="Simulateur"
+            title="Calculez le prix de votre projet"
+            intro="Choisissez une formule et les options dont vous avez besoin : le total se met à jour au fur et à mesure. Envoyez-nous ensuite le récapitulatif, nous vous répondons avec un devis précis."
+          />
+          <Configurator />
+        </div>
+      </section>
+
       {/* Tableau comparatif */}
-      <section className="px-5 pb-14 sm:px-8 sm:pb-20">
+      <section className="px-5 py-14 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-6xl">
           <SectionHeading tag="Comparatif" title="Ce qui est inclus, formule par formule" />
           <Stage className="overflow-x-auto rounded-2xl ring-1 ring-violet-100">

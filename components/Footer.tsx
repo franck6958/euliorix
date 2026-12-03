@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
-import { nav, services, site, whatsappUrl } from "@/lib/data";
+import { clientSpace, nav, services, site, whatsappUrl } from "@/lib/data";
 import { WhatsAppIcon } from "./WhatsAppIcon";
 import { CookieSettingsLink } from "./CookieBanner";
 
@@ -21,6 +21,7 @@ export function Footer() {
               <li key={l.href}><Link href={l.href} className="hover:text-white">{l.label}</Link></li>
             ))}
             <li><Link href="/contact" className="hover:text-white">Contact et devis</Link></li>
+            <li><Link href={clientSpace.href} className="hover:text-white">{clientSpace.label}</Link></li>
           </ul>
         </div>
         <div>

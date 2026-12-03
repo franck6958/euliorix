@@ -28,6 +28,9 @@ export const nav = [
   { href: "/a-propos", label: "À propos" },
 ];
 
+// Accès à l'espace client : affiché en icône dans l'en-tête, après « Contact et devis ».
+export const clientSpace = { href: "/espace-client", label: "Espace client" };
+
 export type IconName =
   | "analyse"
   | "web"
@@ -314,7 +317,7 @@ export const projects: {
     kind: "Site d'auteure",
     types: ["Site personnel"],
     image: "/realisations/danielle-eyango.png",
-    summary: "Un site immersif pour une auteure : ses livres, ses récits, ses événements et sa presse, dans une ambiance à la hauteur de son univers.",
+    summary: "Le site d'une auteure : ses livres, ses récits, ses événements et sa presse, dans une ambiance qui lui ressemble.",
     url: "https://botilinguibwadanielleeyango.com",
   },
   {
@@ -323,7 +326,7 @@ export const projects: {
     kind: "Site personnel et boutique",
     types: ["Site personnel", "Boutique en ligne"],
     image: "/realisations/monique-ngo-mayag.png",
-    summary: "Un site personnel élégant associé à une boutique, pour présenter un parcours et vendre en ligne au même endroit.",
+    summary: "Un site personnel relié à une boutique : présenter son parcours et vendre en ligne au même endroit.",
   },
   {
     slug: "placo-pro-237",
@@ -359,11 +362,11 @@ export const delays = ["Dès que possible", "Dans le mois", "D'ici 2 à 3 mois",
 
 export const formatPrice = (n: number) => new Intl.NumberFormat("fr-FR").format(n).replace(/ | /g, " ");
 
-// À COMPLÉTER : nom et photo du fondateur (déposer la photo dans /public/fondateur.jpg puis renseigner photo)
+// À COMPLÉTER : nom du fondateur
 export const founder = {
-  name: "",
-  role: "Fondateur d'Euliorix",
-  photo: "" as string,
+  name: "Franck MENOUNGA",
+  role: "Founder & CEO | Engineer",
+  photo: "/fondateur.jpg" as string,
   message: [
     "Quand j'ai lancé Euliorix, je voulais une chose simple : que chaque entrepreneur puisse avoir un site ou une application dont il est fier, sans se sentir perdu face au jargon technique.",
     "Alors nous travaillons comme j'aimerais qu'on travaille pour moi : on vous écoute vraiment, on vous dit le prix avant de commencer, et on reste là après la mise en ligne.",
@@ -379,7 +382,7 @@ export const commitments = [
 
 export const stats = [
   { value: "5", label: "sites livrés et en ligne" },
-  { value: "6", label: "domaines d'expertise" },
+  { value: "6", label: "domaines d'intervention" },
   { value: "24 h", label: "pour vous répondre" },
   { value: "1 mois", label: "d'assistance après la livraison" },
 ];

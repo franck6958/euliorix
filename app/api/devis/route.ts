@@ -73,6 +73,21 @@ export async function POST(req: Request) {
     console.error("[devis] enregistrement impossible", e);
   }
 
+  // 1 bis. Enregistrement dans la base de l'espace client (visible côté équipe, rubrique « Demandes du site »).
+  const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://vcxgazcyunqjtxzdagqc.supabase.co";
+  const sbKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_myjU-4niirVEuCJVH9Ef5w_9cmucizY";
+  try {
+    const res = await fetch(`${sbUrl}/rest/v1/leads`, {
+      method: "POST",
+      headers: { apikey: sbKey, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ name: d.name, email: d.email, phone: d.phone, project_type: d.projectType, budget: d.budget, delay: d.delay, message: d.message }),
+    });
+    if (res.ok) stored = true;
+    else console.error("[devis] Supabase", res.status, await res.text());
+  } catch (e) {
+    console.error("[devis] enregistrement en base impossible", e);
+  }
+
   // 2. Envoi par e-mail via Resend, si la clé est configurée.
   let mailed = false;
   const key = process.env.RESEND_API_KEY;

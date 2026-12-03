@@ -1,0 +1,996 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import {
+  ArrowLeft, ArrowRight, Check, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
+  Plus, Printer, Receipt, RefreshCw, User as UserIcon, Users, X,
+} from "lucide-react";
+import { site, whatsappUrl } from "@/lib/data";
+import { STAGES, defaultCatalog, fcfa, linesTotals, quoteLines, type Cart, type QuoteLine } from "@/lib/platform";
+import { fdate, initials } from "@/lib/demo";
+import { supabase } from "@/lib/supabase";
+import { Configurator } from "./Configurator";
+import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
+import { WhatsAppIcon } from "@/components/WhatsAppIcon";
+
+/* ---------- Types des données en base ---------- */
+type Profile = { id: string; email: string; full_name: string; company: string; phone: string; role: "client" | "equipe"; notif_wa: boolean; notif_mail: boolean; created_at: string };
+type PEvent = { id: string; project_id: string; body: string; created_at: string };
+type Deliverable = { id: string; project_id: string; name: string; url: string; status: "a_valider" | "valide" | "modifs"; note: string; created_at: string };
+type Project = { id: string; client_id: string; name: string; stage: number; start_date: string; eta: string | null; mods_left: number; created_at: string; project_events: PEvent[]; deliverables: Deliverable[] };
+type Quote = { id: string; number: string; client_id: string; status: "demande" | "a_signer" | "signe" | "refuse"; lines: QuoteLine[]; signer: string | null; signed_at: string | null; project_id: string | null; created_at: string };
+type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string };
+type Msg = { id: string; ticket_id: string; author_id: string; from_team: boolean; body: string; created_at: string };
+type Ticket = { id: string; client_id: string; subject: string; status: "ouvert" | "resolu"; created_at: string; messages: Msg[] };
+type Lead = { id: string; name: string; email: string; phone: string; project_type: string; budget: string; delay: string; message: string; status: "nouveau" | "contacte" | "converti"; created_at: string };
+type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; tickets: Ticket[]; leads: Lead[] };
+
+type Modal =
+  | { k: "sign"; id: string }
+  | { k: "quote"; id: string }
+  | { k: "howpay"; id: string }
+  | { k: "receipt"; id: string }
+  | { k: "markpaid"; id: string }
+  | { k: "modifs"; id: string }
+  | { k: "deliver"; pid: string }
+  | { k: "note"; pid: string }
+  | { k: "ticket" }
+  | { k: "invoice"; client?: string }
+  | { k: "newquote"; client: string }
+  | null;
+
+const today = () => new Date().toISOString().slice(0, 10);
+const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : "");
+const sumOf = (xs: { amount: number }[]) => xs.reduce((n, x) => n + x.amount, 0);
+const ERR: [RegExp, string][] = [
+  [/signups not allowed|user not found/i, "Aucun espace n'existe encore avec cette adresse. Choisissez « Créer mon espace »."],
+  [/rate limit|too many|security purposes/i, "Trop de demandes en peu de temps. Réessayez dans quelques minutes."],
+  [/invalid.*email|email.*invalid/i, "Cette adresse e-mail ne semble pas valide."],
+];
+const nice = (e: unknown) => {
+  const m = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  return ERR.find(([r]) => r.test(m))?.[1] ?? m;
+};
+
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div className="es-fade fixed inset-0 z-[60] grid place-items-center bg-nuit/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="es-pop max-h-[90vh] w-full max-w-lg overflow-auto rounded-3xl bg-white shadow-2xl">
+        <div className="flex items-center justify-between gap-4 px-6 pt-5">
+          <h3 className="font-display text-lg font-bold">{title}</h3>
+          <button onClick={onClose} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-lg bg-lavande hover:bg-violet-100"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="px-6 pb-6 pt-4">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/* =================================================================== */
+export function Portal() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  useEffect(() => {
+    const sb = supabase();
+    sb.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  if (session === undefined) {
+    return <div className="flex h-64 items-center justify-center rounded-3xl bg-lavande/60"><div className="h-9 w-9 animate-spin rounded-full border-4 border-violet-100 border-t-violet" /></div>;
+  }
+  return session ? <Workspace session={session} /> : <AuthCard />;
+}
+
+/* ---------- Connexion / inscription par lien e-mail ---------- */
+function AuthCard() {
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    const email = d.email.trim().toLowerCase();
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase().auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: `${window.location.origin}/espace-client`,
+        shouldCreateUser: mode === "signup",
+        data: mode === "signup" ? { full_name: d.name?.trim(), company: d.company?.trim(), phone: d.phone?.trim() } : undefined,
+      },
+    });
+    setBusy(false);
+    if (error) setError(nice(error));
+    else setSent(email);
+  }
+
+  return (
+    <div className="es-pop cut cut-lg grid overflow-hidden rounded-3xl ring-1 ring-violet-100 lg:grid-cols-[1fr_1.1fr]">
+      <div className="bg-violet p-8 text-white sm:p-12">
+        <p className="tag !text-spark">Espace client</p>
+        <h2 className="mt-3 text-2xl font-bold !text-white sm:text-3xl">Accédez à votre espace</h2>
+        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/80">
+          Pas de mot de passe à retenir : entrez votre adresse e-mail, nous vous envoyons un lien de connexion. Il suffit de cliquer dessus.
+        </p>
+        <ul className="mt-6 space-y-2 text-[14px] text-white/85">
+          {["Suivez l'avancement de votre projet", "Validez ou commentez les maquettes", "Signez vos devis, retrouvez vos factures", "Écrivez à l'équipe"].map((x) => (
+            <li key={x} className="flex gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-spark" strokeWidth={3} />{x}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="bg-white p-8 sm:p-12">
+        {sent ? (
+          <div className="es-pop text-center">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-lavande text-violet"><Mail className="h-7 w-7" /></span>
+            <h3 className="mt-4 font-display text-xl font-bold">Regardez votre boîte mail</h3>
+            <p className="mt-2 text-[15px] text-nuit/70">Nous avons envoyé un lien de connexion à <b className="text-nuit">{sent}</b>. Ouvrez l&apos;e-mail et cliquez sur le lien.</p>
+            <p className="mt-3 text-[13px] text-nuit/55">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables, ou recommencez.</p>
+            <button className="btn-ghost mt-5" onClick={() => setSent(null)}>Recommencer</button>
+          </div>
+        ) : (
+          <>
+            <div role="tablist" className="mb-6 inline-flex rounded-full bg-lavande p-1">
+              {(["login", "signup"] as const).map((m) => (
+                <button key={m} role="tab" aria-selected={mode === m} onClick={() => { setMode(m); setError(null); }} className={`rounded-full px-4 py-2 font-display text-sm font-semibold transition-colors ${mode === m ? "bg-violet text-white" : "text-violet"}`}>
+                  {m === "login" ? "Se connecter" : "Créer mon espace"}
+                </button>
+              ))}
+            </div>
+            <form onSubmit={submit} className="space-y-3.5">
+              {mode === "signup" && (
+                <>
+                  <label className="block text-sm font-semibold">Nom complet *<input name="name" required maxLength={100} autoComplete="name" className="field mt-1.5" /></label>
+                  <div className="grid gap-3.5 sm:grid-cols-2">
+                    <label className="block text-sm font-semibold">Entreprise ou projet<input name="company" maxLength={100} autoComplete="organization" className="field mt-1.5" /></label>
+                    <label className="block text-sm font-semibold">Téléphone (WhatsApp) *<input name="phone" required maxLength={30} inputMode="tel" autoComplete="tel" className="field mt-1.5" /></label>
+                  </div>
+                </>
+              )}
+              <label className="block text-sm font-semibold">Adresse e-mail *<input name="email" type="email" required autoComplete="email" placeholder="vous@exemple.com" className="field mt-1.5" /></label>
+              {mode === "signup" && (
+                <label className="flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte que mes informations servent à suivre mon projet. <a href="/confidentialite" className="font-semibold text-violet underline">Confidentialité</a></label>
+              )}
+              {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+              <button disabled={busy} className="btn-violet w-full disabled:opacity-60">
+                {busy ? "Envoi…" : "Recevoir mon lien de connexion"} <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Espace connecté ---------- */
+function Workspace({ session }: { session: Session }) {
+  const sb = supabase();
+  const uid = session.user.id;
+  const [data, setData] = useState<Data | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [view, setView] = useState("dash");
+  const [modal, setModal] = useState<Modal>(null);
+  const [toastMsg, setToast] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [ticketSel, setTicketSel] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [profiles, projects, quotes, invoices, tickets, leads] = await Promise.all([
+      sb.from("profiles").select("*").order("created_at", { ascending: false }),
+      sb.from("projects").select("*, project_events(*), deliverables(*)").order("created_at", { ascending: false }),
+      sb.from("quotes").select("*").order("created_at", { ascending: false }),
+      sb.from("invoices").select("*").order("created_at", { ascending: false }),
+      sb.from("tickets").select("*, messages(*)").order("created_at", { ascending: false }),
+      sb.from("leads").select("*").order("created_at", { ascending: false }),
+    ]);
+    const err = [profiles, projects, quotes, invoices, tickets].find((r) => r.error)?.error;
+    if (err) {
+      setLoadError(nice(err));
+      return;
+    }
+    setLoadError(null);
+    setData({
+      profiles: profiles.data as Profile[],
+      projects: (projects.data as Project[]).map((p) => ({
+        ...p,
+        project_events: [...p.project_events].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+        deliverables: [...p.deliverables].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+      })),
+      quotes: quotes.data as Quote[],
+      invoices: invoices.data as Invoice[],
+      tickets: (tickets.data as Ticket[]).map((t) => ({ ...t, messages: [...t.messages].sort((a, b) => a.created_at.localeCompare(b.created_at)) })),
+      leads: (leads.data as Lead[]) ?? [],
+    });
+  }, [sb]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  function toast(m: string) {
+    setToast(m);
+    window.setTimeout(() => setToast((t) => (t === m ? null : t)), 3500);
+  }
+  /** Exécute une action, affiche l'erreur éventuelle, puis recharge les données. */
+  async function run(fn: () => PromiseLike<{ error: unknown }> | Promise<{ error: unknown }>, ok?: string) {
+    setBusy(true);
+    const { error } = await fn();
+    setBusy(false);
+    if (error) {
+      toast(`Oups : ${nice(error)}`);
+      return false;
+    }
+    if (ok) toast(ok);
+    await load();
+    return true;
+  }
+  function go(v: string) {
+    setView(v);
+    setModal(null);
+  }
+
+  if (loadError) {
+    return (
+      <Card className="text-center">
+        <p className="text-nuit/70">Impossible de charger votre espace : {loadError}</p>
+        <div className="mt-4 flex justify-center gap-2">
+          <button className="btn-violet" onClick={load}><RefreshCw className="h-4 w-4" /> Réessayer</button>
+          <button className="btn-ghost" onClick={() => sb.auth.signOut()}>Se déconnecter</button>
+        </div>
+      </Card>
+    );
+  }
+  if (!data) {
+    return <div className="flex h-64 items-center justify-center rounded-3xl bg-lavande/60"><div className="h-9 w-9 animate-spin rounded-full border-4 border-violet-100 border-t-violet" /></div>;
+  }
+
+  const me = data.profiles.find((p) => p.id === uid);
+  if (!me) {
+    return <Card><Empty>Votre profil est en cours de création. <button className="font-semibold text-violet underline" onClick={load}>Actualiser</button></Empty></Card>;
+  }
+  const isTeam = me.role === "equipe";
+  const T = today();
+  const who = (id: string) => data.profiles.find((p) => p.id === id);
+  const label = (id: string) => { const p = who(id); return p ? p.company || p.full_name || p.email : "Client"; };
+  const section = view.split(":")[0];
+  const param = view.split(":")[1];
+
+  /* ----- Actions partagées ----- */
+  const moveStage = (p: Project, d: number) => {
+    const stage = Math.min(STAGES.length - 1, Math.max(0, p.stage + d));
+    return run(async () => {
+      const r = await sb.from("projects").update({ stage }).eq("id", p.id);
+      if (r.error) return r;
+      return sb.from("project_events").insert({ project_id: p.id, body: `Étape « ${STAGES[stage]} » commencée` });
+    }, `Projet passé à « ${STAGES[stage]} »`);
+  };
+
+  /* ----- Navigation ----- */
+  const ic = "h-[18px] w-[18px]";
+  const n = isTeam
+    ? {
+        leads: data.leads.filter((l) => l.status === "nouveau").length,
+        devis: data.quotes.filter((q) => q.status === "demande").length,
+        support: data.tickets.filter((t) => t.status === "ouvert" && !t.messages.at(-1)?.from_team).length,
+      }
+    : {
+        devis: data.quotes.filter((q) => q.status === "a_signer").length,
+        factures: data.invoices.filter((i) => i.status === "a_payer").length,
+        projets: data.projects.reduce((k, p) => k + p.deliverables.filter((d) => d.status === "a_valider").length, 0),
+      };
+  const nav: { v: string; icon: React.ReactNode; label: string; n?: number }[] = isTeam
+    ? [
+        { v: "dash", icon: <LayoutGrid className={ic} />, label: "Tableau de bord" },
+        { v: "demandes", icon: <Inbox className={ic} />, label: "Demandes du site", n: (n as { leads: number }).leads },
+        { v: "clients", icon: <Users className={ic} />, label: "Clients" },
+        { v: "projets", icon: <Folder className={ic} />, label: "Projets" },
+        { v: "devis", icon: <FileText className={ic} />, label: "Devis", n: n.devis },
+        { v: "factures", icon: <Receipt className={ic} />, label: "Factures" },
+        { v: "support", icon: <MessageCircle className={ic} />, label: "Messages", n: (n as { support: number }).support },
+      ]
+    : [
+        { v: "dash", icon: <Home className={ic} />, label: "Accueil" },
+        { v: "projets", icon: <Folder className={ic} />, label: "Mes projets", n: (n as { projets: number }).projets },
+        { v: "devis", icon: <FileText className={ic} />, label: "Devis", n: n.devis },
+        { v: "factures", icon: <Receipt className={ic} />, label: "Factures", n: (n as { factures: number }).factures },
+        { v: "support", icon: <MessageCircle className={ic} />, label: "Messages" },
+        { v: "commander", icon: <Plus className={ic} />, label: "Demander un devis" },
+        { v: "compte", icon: <UserIcon className={ic} />, label: "Mon compte" },
+      ];
+
+  const quoteBadge = (s: Quote["status"]) =>
+    s === "demande" ? <Badge tone="info">{isTeam ? "À préparer" : "En préparation"}</Badge> : s === "a_signer" ? <Badge tone="warn">À signer</Badge> : s === "signe" ? <Badge tone="ok">Signé</Badge> : <Badge tone="mut">Refusé</Badge>;
+  const invoiceBadge = (i: Invoice) => (i.status === "payee" ? <Badge tone="ok">Payée</Badge> : i.due < T ? <Badge tone="err">En retard</Badge> : <Badge tone="warn">À payer</Badge>);
+
+  /* ----- Vues ----- */
+  function clientDash() {
+    const qs = data!.quotes.filter((q) => q.status === "a_signer");
+    const inv = data!.invoices.filter((i) => i.status === "a_payer");
+    const dels = data!.projects.flatMap((p) => p.deliverables.filter((d) => d.status === "a_valider").map((d) => ({ p, d })));
+    const p = data!.projects.find((x) => x.stage < STAGES.length - 1) || data!.projects[0];
+    const events = data!.projects.flatMap((x) => x.project_events.map((e) => ({ d: e.created_at, t: e.body, sub: x.name }))).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 6);
+    const todos = [
+      ...dels.map(({ p, d }) => <Todo key={d.id} tone="v" icon={<Eye className="h-5 w-5" />} title={`À valider : ${d.name}`} sub={`Déposé le ${fdate(d.created_at)}`} action={<button className={`btn-violet ${SM}`} onClick={() => go(`projet:${p.id}`)}>Voir</button>} />),
+      ...qs.map((q) => <Todo key={q.id} tone="o" icon={<FileText className="h-5 w-5" />} title={`Devis ${q.number} à signer`} sub={q.lines.map((l) => l.name).join(", ")} action={<button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>} />),
+      ...inv.map((i) => <Todo key={i.id} tone="o" icon={<CreditCard className="h-5 w-5" />} title={i.label} sub={`${fcfa(i.amount)} · avant le ${fdate(i.due)}`} action={<button className={`btn-spark ${SM}`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>} />),
+    ];
+    const isNew = !data!.projects.length && !data!.quotes.length;
+    return (
+      <>
+        {isNew && (
+          <div className="es-pop mb-5 rounded-2xl bg-violet p-6 text-white">
+            <h3 className="font-display text-lg font-bold !text-white">Bienvenue{me!.full_name ? `, ${me!.full_name.split(" ")[0]}` : ""} !</h3>
+            <p className="mt-1.5 max-w-xl text-[15px] text-white/80">Votre espace est prêt. Composez votre projet pour recevoir un devis, ou écrivez-nous si vous préférez en parler d&apos;abord.</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button className="btn-spark" onClick={() => go("commander")}>Composer mon projet <ArrowRight className="h-4 w-4" /></button>
+              <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="btn-ghost-dark"><WhatsAppIcon className="h-4 w-4" /> WhatsApp</a>
+            </div>
+          </div>
+        )}
+        <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
+          <Kpi accent label="Projet en cours" value={p ? `${Math.round((p.stage / (STAGES.length - 1)) * 100)} %` : "Aucun"} sub={p ? STAGES[p.stage] : "Démarre à la signature"} />
+          <Kpi label="À payer" value={fcfa(sumOf(inv))} sub={`${inv.length} facture${inv.length > 1 ? "s" : ""}`} />
+          <Kpi label="Devis à signer" value={qs.length} sub="Signature en ligne" />
+          <Kpi label="Déjà réglé" value={fcfa(sumOf(data!.invoices.filter((i) => i.status === "payee")))} />
+        </div>
+        <div className="mt-5 grid gap-5 [&>*]:min-w-0 @5xl:grid-cols-[1.25fr_1fr]">
+          <Card>
+            <CardHead title="À faire de votre côté" right={<Badge tone={todos.length ? "warn" : "ok"}>{todos.length ? `${todos.length} action${todos.length > 1 ? "s" : ""}` : "À jour"}</Badge>} />
+            <div className="space-y-2.5">{todos.length ? todos : <Empty>Rien à faire pour l&apos;instant. Nous vous prévenons dès que quelque chose attend votre avis.</Empty>}</div>
+          </Card>
+          <Card>
+            {p ? (
+              <>
+                <CardHead title={p.name} right={<button className="text-sm font-semibold text-violet hover:underline" onClick={() => go(`projet:${p.id}`)}>Détails</button>} />
+                <Progress value={Math.round((p.stage / (STAGES.length - 1)) * 100)} />
+                <Stages stage={p.stage} />
+                {p.eta && <div className="mt-5 flex justify-between text-sm"><span className="text-nuit/55">Livraison prévue</span><b>{fdate(p.eta)}</b></div>}
+              </>
+            ) : <Empty>Votre projet apparaîtra ici dès la signature du devis.</Empty>}
+          </Card>
+        </div>
+        {events.length > 0 && <Card className="mt-5"><CardHead title="Ce qui s'est passé récemment" /><Timeline events={events} /></Card>}
+      </>
+    );
+  }
+
+  function teamDash() {
+    const billed = sumOf(data!.invoices);
+    const cashed = sumOf(data!.invoices.filter((i) => i.status === "payee"));
+    const late = data!.invoices.filter((i) => i.status === "a_payer" && i.due < T);
+    const toPrepare = data!.quotes.filter((q) => q.status === "demande");
+    const newLeads = data!.leads.filter((l) => l.status === "nouveau");
+    const waiting = data!.tickets.filter((t) => t.status === "ouvert" && !t.messages.at(-1)?.from_team);
+    const nothing = !late.length && !toPrepare.length && !newLeads.length && !waiting.length;
+    return (
+      <>
+        <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
+          <Kpi accent label="Facturé" value={fcfa(billed)} sub={`${data!.invoices.length} factures`} />
+          <Kpi label="Encaissé" value={fcfa(cashed)} sub={billed ? `${Math.round((cashed / billed) * 100)} % du facturé` : undefined} />
+          <Kpi label="À encaisser" value={fcfa(billed - cashed)} sub={late.length ? `${late.length} en retard` : "Aucun retard"} />
+          <Kpi label="Projets en cours" value={data!.projects.filter((p) => p.stage < STAGES.length - 1).length} sub={`${data!.profiles.filter((p) => p.role === "client").length} clients`} />
+        </div>
+        <Card className="mt-5">
+          <CardHead title="À traiter" />
+          <div className="space-y-2.5">
+            {newLeads.map((l) => <Todo key={l.id} tone="g" icon={<Inbox className="h-5 w-5" />} title={`Demande du site : ${l.name}`} sub={`${l.project_type || "Projet"} · ${fdate(l.created_at)}`} action={<button className={`btn-ghost ${SM}`} onClick={() => go("demandes")}>Voir</button>} />)}
+            {toPrepare.map((q) => <Todo key={q.id} tone="v" icon={<FileText className="h-5 w-5" />} title={`Devis ${q.number} demandé par ${label(q.client_id)}`} sub={q.lines.map((l) => l.name).join(", ")} action={<button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "quote", id: q.id })}>Vérifier</button>} />)}
+            {waiting.map((t) => <Todo key={t.id} tone="v" icon={<MessageCircle className="h-5 w-5" />} title={`Message de ${label(t.client_id)}`} sub={t.subject} action={<button className={`btn-ghost ${SM}`} onClick={() => { setTicketSel(t.id); go("support"); }}>Répondre</button>} />)}
+            {late.map((i) => <Todo key={i.id} tone="o" icon={<Receipt className="h-5 w-5" />} title={`${i.number} en retard`} sub={`${label(i.client_id)} · ${fcfa(i.amount)}`} action={<button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "markpaid", id: i.id })}>Encaisser</button>} />)}
+            {nothing && <Empty>Tout est à jour.</Empty>}
+          </div>
+        </Card>
+      </>
+    );
+  }
+
+  function projectsView() {
+    const ps = data!.projects;
+    if (isTeam) {
+      return (
+        <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+          {STAGES.map((st, i) => {
+            const col = ps.filter((p) => p.stage === i);
+            return (
+              <div key={st} className="min-h-48 w-56 shrink-0 rounded-2xl bg-lavande p-2.5">
+                <h4 className="flex justify-between px-1.5 pb-2.5 pt-1 font-mono text-[11px] uppercase tracking-wider text-nuit/55">{st}<span>{col.length}</span></h4>
+                {col.map((p) => (
+                  <div key={p.id} className="es-pop mb-2 rounded-xl bg-white p-3 text-[13px] ring-1 ring-violet-100">
+                    <button className="text-left" onClick={() => go(`projet:${p.id}`)}>
+                      <b className="block text-sm text-violet hover:underline">{p.name.split(" · ")[0]}</b>
+                      <span className="text-nuit/60">{label(p.client_id)}</span>
+                    </button>
+                    {p.eta && <p className="mt-1.5 text-[12px] text-nuit/50">Livraison {fdate(p.eta)}</p>}
+                    <div className="mt-2.5 flex gap-1.5">
+                      <button aria-label="Étape précédente" disabled={busy || i === 0} onClick={() => moveStage(p, -1)} className="rounded-lg px-2 py-1 ring-1 ring-violet-100 hover:bg-lavande disabled:opacity-30">←</button>
+                      <button disabled={busy || i === STAGES.length - 1} onClick={() => moveStage(p, 1)} className="flex-1 rounded-lg px-2 py-1 text-xs font-semibold ring-1 ring-violet-100 hover:bg-lavande disabled:opacity-30">Étape suivante →</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+    return ps.length ? (
+      <div className="grid gap-4 @2xl:grid-cols-2">
+        {ps.map((p) => (
+          <button key={p.id} onClick={() => go(`projet:${p.id}`)} className="es-pop rounded-2xl bg-white p-5 text-left ring-1 ring-violet-100 transition-all hover:-translate-y-0.5 hover:ring-violet">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <h3 className="font-display font-bold">{p.name}</h3>
+              {p.stage >= STAGES.length - 1 ? <Badge tone="ok">Livré, en suivi</Badge> : <Badge tone="info">{STAGES[p.stage]}</Badge>}
+            </div>
+            <Progress value={Math.round((p.stage / (STAGES.length - 1)) * 100)} />
+            <div className="mt-3 flex justify-between text-[13px] text-nuit/55"><span>Démarré le {fdate(p.start_date)}</span>{p.eta && <span>Livraison {fdate(p.eta)}</span>}</div>
+            {p.deliverables.some((d) => d.status === "a_valider") && <div className="mt-3"><Badge tone="warn">Une maquette attend votre avis</Badge></div>}
+          </button>
+        ))}
+      </div>
+    ) : <Card><Empty>Pas encore de projet. Il démarre dès qu&apos;un devis est signé.</Empty></Card>;
+  }
+
+  function projectDetail(id: string) {
+    const p = data!.projects.find((x) => x.id === id);
+    if (!p) return projectsView();
+    return (
+      <div className="grid gap-5 [&>*]:min-w-0 @5xl:grid-cols-[1.4fr_1fr]">
+        <div className="space-y-5">
+          <Card>
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-lg font-bold">{p.name}</h3>
+                <p className="text-[13px] text-nuit/55">{isTeam ? `${label(p.client_id)} · ` : ""}Démarré le {fdate(p.start_date)}{p.eta ? ` · livraison prévue le ${fdate(p.eta)}` : ""}</p>
+              </div>
+              <b className="font-display text-2xl text-violet">{Math.round((p.stage / (STAGES.length - 1)) * 100)} %</b>
+            </div>
+            <Progress value={Math.round((p.stage / (STAGES.length - 1)) * 100)} />
+            <Stages stage={p.stage} />
+            {isTeam && (
+              <div className="mt-5 flex flex-wrap gap-2">
+                <button className={`btn-ghost ${SM}`} disabled={busy || p.stage === 0} onClick={() => moveStage(p, -1)}>← Étape précédente</button>
+                <button className={`btn-violet ${SM}`} disabled={busy || p.stage >= STAGES.length - 1} onClick={() => moveStage(p, 1)}>Passer à « {STAGES[Math.min(p.stage + 1, STAGES.length - 1)]} »</button>
+                <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "note", pid: p.id })}><Plus className="h-4 w-4" /> Ajouter une nouvelle</button>
+              </div>
+            )}
+          </Card>
+          <Card>
+            <CardHead
+              title="Maquettes et versions de test"
+              right={isTeam
+                ? <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "deliver", pid: p.id })}><Plus className="h-4 w-4" /> Déposer</button>
+                : <span className="text-[13px] text-nuit/55">{p.mods_left} série{p.mods_left > 1 ? "s" : ""} de modifications restante{p.mods_left > 1 ? "s" : ""}</span>}
+            />
+            {p.deliverables.length ? (
+              <div className="space-y-2.5">
+                {p.deliverables.slice().reverse().map((d) => (
+                  <div key={d.id} className="es-pop flex flex-wrap items-center gap-3.5 rounded-xl p-3 ring-1 ring-violet-100">
+                    <span className="h-10 w-14 shrink-0 rounded-lg bg-gradient-to-br from-violet-100 to-spark/30" />
+                    <div className="min-w-[12rem] flex-1">
+                      <b className="block text-sm">{d.name}</b>
+                      <span className="text-[13px] text-nuit/55">Déposé le {fdate(d.created_at)}{d.note ? ` · « ${d.note} »` : ""}</span>
+                      {safeUrl(d.url) && <a href={safeUrl(d.url)} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 text-[13px] font-semibold text-violet hover:underline">Ouvrir <ExternalLink className="h-3 w-3" /></a>}
+                    </div>
+                    {d.status === "valide" ? <Badge tone="ok">Validé</Badge>
+                      : d.status === "modifs" ? <Badge tone="warn">Modifications demandées</Badge>
+                      : isTeam ? <Badge tone="info">En attente du client</Badge>
+                      : (
+                        <div className="flex gap-2">
+                          <button className={`btn-ghost ${SM}`} disabled={busy || p.mods_left <= 0} onClick={() => setModal({ k: "modifs", id: d.id })}>Demander des changements</button>
+                          <button className={`btn-violet ${SM}`} disabled={busy} onClick={() => run(() => sb.rpc("validate_deliverable", { p_id: d.id }), "Merci ! L'équipe est prévenue.")}><Check className="h-4 w-4" /> Valider</button>
+                        </div>
+                      )}
+                  </div>
+                ))}
+              </div>
+            ) : <Empty>Les maquettes et les versions de test apparaîtront ici.</Empty>}
+          </Card>
+        </div>
+        <div className="space-y-5">
+          <Card><CardHead title="Historique" /><Timeline events={p.project_events.slice().reverse().map((e) => ({ d: e.created_at, t: e.body }))} /></Card>
+          {!isTeam && (
+            <Card>
+              <h3 className="font-display font-bold">Une question sur ce projet ?</h3>
+              <p className="mt-1 text-[13px] text-nuit/60">Écrivez-nous ici ou sur WhatsApp, nous répondons dans la journée.</p>
+              <button className={`btn-ghost mt-3 ${SM}`} onClick={() => go("support")}><MessageCircle className="h-4 w-4" /> Écrire à l&apos;équipe</button>
+            </Card>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  function quotesView(clientId?: string) {
+    const qs = data!.quotes.filter((q) => !clientId || q.client_id === clientId);
+    return (
+      <Table head={isTeam ? ["Numéro", "Client", "Services", "Date", "Montant", "Statut", ""] : ["Numéro", "Services", "Date", "Montant", "Statut", ""]} empty={!qs.length}>
+        {qs.map((q) => {
+          const t = linesTotals(q.lines);
+          return (
+            <tr key={q.id}>
+              <td className="whitespace-nowrap font-mono text-[13px]">{q.number}</td>
+              {isTeam && <td>{label(q.client_id)}</td>}
+              <td>{q.lines.map((l) => l.name).join(", ")}</td>
+              <td className="whitespace-nowrap">{fdate(q.created_at)}</td>
+              <td className="whitespace-nowrap text-right"><b>{fcfa(t.once)}</b>{t.month > 0 && <div className="text-xs text-nuit/50">+ {fcfa(t.month)} / mois</div>}</td>
+              <td>{quoteBadge(q.status)}</td>
+              <td className="whitespace-nowrap text-right">
+                <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "quote", id: q.id })}>{isTeam && q.status === "demande" ? "Vérifier" : "Voir"}</button>{" "}
+                {!isTeam && q.status === "a_signer" && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
+              </td>
+            </tr>
+          );
+        })}
+      </Table>
+    );
+  }
+
+  function invoicesView(clientId?: string) {
+    const inv = data!.invoices.filter((i) => !clientId || i.client_id === clientId);
+    return (
+      <>
+        {!isTeam && (
+          <div className="mb-5 grid gap-3 @2xl:grid-cols-3">
+            <Kpi label="Reste à payer" value={fcfa(sumOf(inv.filter((i) => i.status === "a_payer")))} />
+            <Kpi label="Déjà réglé" value={fcfa(sumOf(inv.filter((i) => i.status === "payee")))} />
+            <Kpi label="Moyens de paiement" value={<span className="text-base">Orange Money, MTN MoMo, virement</span>} />
+          </div>
+        )}
+        {isTeam && !clientId && <button className={`btn-violet mb-4 ${SM}`} onClick={() => setModal({ k: "invoice" })}><Plus className="h-4 w-4" /> Nouvelle facture</button>}
+        <Table head={isTeam ? ["Facture", "Client", "Libellé", "Échéance", "Montant", "Statut", ""] : ["Facture", "Libellé", "Émise le", "Échéance", "Montant", "Statut", ""]} empty={!inv.length}>
+          {inv.map((i) => (
+            <tr key={i.id}>
+              <td className="whitespace-nowrap font-mono text-[13px]">{i.number}</td>
+              {isTeam && <td>{label(i.client_id)}</td>}
+              <td>{i.label}</td>
+              {!isTeam && <td className="whitespace-nowrap">{fdate(i.created_at)}</td>}
+              <td className="whitespace-nowrap">{fdate(i.due)}</td>
+              <td className="whitespace-nowrap text-right"><b>{fcfa(i.amount)}</b></td>
+              <td>{invoiceBadge(i)}{i.method && <div className="text-xs text-nuit/50">{i.method}</div>}</td>
+              <td className="whitespace-nowrap text-right">
+                {i.status === "payee" ? <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "receipt", id: i.id })}>Reçu</button>
+                  : isTeam ? <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "markpaid", id: i.id })}>Encaisser</button>
+                  : <button className={`btn-spark ${SM}`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>}
+              </td>
+            </tr>
+          ))}
+        </Table>
+      </>
+    );
+  }
+
+  function supportView() {
+    const ts = data!.tickets;
+    const cur = ts.find((t) => t.id === ticketSel) || ts[0];
+    return (
+      <div className="grid gap-5 [&>*]:min-w-0 @3xl:grid-cols-[280px_1fr]">
+        <Card className="!p-3">
+          {!isTeam && <button className={`btn-violet mb-2 w-full ${SM}`} onClick={() => setModal({ k: "ticket" })}><Plus className="h-4 w-4" /> Nouveau message</button>}
+          {ts.length ? ts.map((t) => (
+            <button key={t.id} onClick={() => setTicketSel(t.id)} className={`block w-full rounded-xl px-3.5 py-3 text-left transition-colors ${cur?.id === t.id ? "bg-lavande" : "hover:bg-lavande/50"}`}>
+              <b className="block text-sm">{t.subject}</b>
+              <span className="mt-1 flex items-center justify-between gap-2 text-xs text-nuit/50">
+                {isTeam ? label(t.client_id) : fdate(t.created_at)} {t.status === "ouvert" ? <Badge tone="info">En cours</Badge> : <Badge tone="ok">Réglé</Badge>}
+              </span>
+            </button>
+          )) : <Empty>Aucun message pour l&apos;instant.</Empty>}
+        </Card>
+        <Card>
+          {cur ? (
+            <>
+              <CardHead
+                title={cur.subject}
+                right={cur.status === "ouvert"
+                  ? <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => sb.from("tickets").update({ status: "resolu" }).eq("id", cur.id))}>C&apos;est réglé</button>
+                  : <Badge tone="ok">Réglé</Badge>}
+              />
+              <div className="flex max-h-96 flex-col gap-2.5 overflow-auto p-1">
+                {cur.messages.map((m) => {
+                  const mine = m.author_id === uid;
+                  return (
+                    <div key={m.id} className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm ${mine ? "self-end rounded-br-md bg-violet text-white" : "self-start rounded-bl-md bg-lavande"}`}>
+                      {m.body}
+                      <small className="mt-1 block text-[11px] opacity-65">{mine ? "Vous" : m.from_team ? "Équipe Euliorix" : label(m.author_id)} · {fdate(m.created_at)}</small>
+                    </div>
+                  );
+                })}
+              </div>
+              <form className="mt-4 flex gap-2" onSubmit={async (e) => {
+                e.preventDefault();
+                const f = e.currentTarget;
+                const body = String(new FormData(f).get("t")).trim();
+                if (!body) return;
+                const ok = await run(async () => {
+                  const r = await sb.from("messages").insert({ ticket_id: cur.id, body });
+                  if (r.error || cur.status === "ouvert") return r;
+                  return sb.from("tickets").update({ status: "ouvert" }).eq("id", cur.id);
+                });
+                if (ok) f.reset();
+              }}>
+                <input name="t" required maxLength={3000} autoComplete="off" placeholder="Votre message…" className="field !py-2.5" />
+                <button disabled={busy} className="btn-violet !px-4">Envoyer</button>
+              </form>
+            </>
+          ) : <Empty>{isTeam ? "Les messages des clients apparaîtront ici." : "Une question ? Écrivez-nous, nous répondons ici et sur WhatsApp."}</Empty>}
+        </Card>
+      </div>
+    );
+  }
+
+  function accountView() {
+    return (
+      <div className="grid gap-5 @3xl:grid-cols-2">
+        <Card>
+          <h3 className="mb-4 font-display font-bold">Vos informations</h3>
+          <form className="space-y-3" onSubmit={(e) => {
+            e.preventDefault();
+            const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+            run(() => sb.from("profiles").update({ full_name: d.full_name.trim().slice(0, 100), company: d.company.trim().slice(0, 100), phone: d.phone.trim().slice(0, 30) }).eq("id", uid), "Informations enregistrées");
+          }}>
+            {([["full_name", "Nom complet", me!.full_name], ["company", "Entreprise", me!.company], ["phone", "Téléphone (WhatsApp)", me!.phone]] as const).map(([k, l, v]) => (
+              <label key={k} className="block text-sm font-semibold">{l}<input name={k} defaultValue={v} className="field mt-1.5" /></label>
+            ))}
+            <label className="block text-sm font-semibold">E-mail<input value={me!.email} disabled className="field mt-1.5 opacity-60" /></label>
+            <button disabled={busy} className="btn-violet">Enregistrer</button>
+          </form>
+        </Card>
+        <Card>
+          <h3 className="mb-3 font-display font-bold">Comment vous prévenir</h3>
+          {([["notif_wa", "Messages WhatsApp (maquettes, factures)"], ["notif_mail", "Récapitulatif par e-mail"]] as const).map(([k, l]) => (
+            <label key={k} className="flex cursor-pointer items-center justify-between gap-4 py-2.5 text-[15px]">
+              {l}
+              <input type="checkbox" className="h-5 w-5 accent-violet" checked={me![k]} onChange={(e) => run(() => sb.from("profiles").update({ [k]: e.target.checked }).eq("id", uid), "Préférence enregistrée")} />
+            </label>
+          ))}
+        </Card>
+      </div>
+    );
+  }
+
+  function leadsView() {
+    return (
+      <Table head={["Contact", "Demande", "Reçue le", "Statut", ""]} empty={!data!.leads.length}>
+        {data!.leads.map((l) => (
+          <tr key={l.id}>
+            <td><b>{l.name}</b><div className="text-xs text-nuit/50">{l.email}</div><div className="text-xs text-nuit/50">{l.phone}</div></td>
+            <td className="max-w-md">
+              <span className="text-xs font-semibold text-violet">{[l.project_type, l.budget, l.delay].filter(Boolean).join(" · ")}</span>
+              <p className="line-clamp-4 whitespace-pre-wrap text-[13px]">{l.message}</p>
+            </td>
+            <td className="whitespace-nowrap">{fdate(l.created_at)}</td>
+            <td>{l.status === "nouveau" ? <Badge tone="info">Nouveau</Badge> : l.status === "contacte" ? <Badge tone="warn">Contacté</Badge> : <Badge tone="ok">Devenu client</Badge>}</td>
+            <td className="whitespace-nowrap text-right">
+              {l.phone && <a className={`btn-ghost ${SM}`} target="_blank" rel="noopener noreferrer" href={`https://wa.me/${l.phone.replace(/\D/g, "")}`} aria-label="WhatsApp"><WhatsAppIcon className="h-4 w-4" /></a>}{" "}
+              {l.status !== "converti" && (
+                <button className={`${l.status === "nouveau" ? "btn-ghost" : "btn-violet"} ${SM}`} disabled={busy} onClick={() => run(() => sb.from("leads").update({ status: l.status === "nouveau" ? "contacte" : "converti" }).eq("id", l.id))}>
+                  {l.status === "nouveau" ? "Contacté" : "Devenu client"}
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+      </Table>
+    );
+  }
+
+  function clientsView() {
+    const cs = data!.profiles.filter((p) => p.role === "client");
+    return (
+      <>
+        <p className="mb-4 text-[15px] text-nuit/60">Un client apparaît ici dès qu&apos;il a créé son espace (page Espace client, « Créer mon espace »). Envoyez-lui le lien : {site.url.replace("https://", "")}/espace-client</p>
+        <Table head={["Client", "Contact", "Projets", "Facturé", "Reste dû", ""]} empty={!cs.length}>
+          {cs.map((c) => {
+            const inv = data!.invoices.filter((i) => i.client_id === c.id);
+            const due = sumOf(inv.filter((i) => i.status === "a_payer"));
+            return (
+              <tr key={c.id}>
+                <td><div className="flex items-center gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-spark text-[11px] font-extrabold text-nuit">{initials(c.company || c.full_name || c.email)}</span><div><b>{c.company || c.full_name || "Sans nom"}</b><div className="text-xs text-nuit/50">Depuis le {fdate(c.created_at)}</div></div></div></td>
+                <td>{c.full_name}<div className="text-xs text-nuit/50">{c.email}</div><div className="text-xs text-nuit/50">{c.phone}</div></td>
+                <td>{data!.projects.filter((p) => p.client_id === c.id).length}</td>
+                <td className="whitespace-nowrap">{fcfa(sumOf(inv))}</td>
+                <td className="whitespace-nowrap">{due ? <b className="text-[#8a5300]">{fcfa(due)}</b> : "Rien"}</td>
+                <td className="whitespace-nowrap text-right">
+                  <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "newquote", client: c.id })}>Faire un devis</button>{" "}
+                  <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "invoice", client: c.id })}>Facturer</button>
+                </td>
+              </tr>
+            );
+          })}
+        </Table>
+      </>
+    );
+  }
+
+  /* ----- Contenu ----- */
+  const titles: Record<string, string> = isTeam
+    ? { dash: "Tableau de bord", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages des clients" }
+    : { dash: me.full_name ? `Bonjour ${me.full_name.split(" ")[0]}` : "Bonjour", projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
+
+  let content: React.ReactNode;
+  if (section === "projet") content = projectDetail(param);
+  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView }[section] || teamDash)();
+  else content = ({
+    dash: clientDash, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView, compte: accountView,
+    commander: () => (
+      <>
+        <p className="mb-5 text-[15px] text-nuit/60">Composez votre projet et envoyez-le. Nous vérifions tout, puis le devis arrive ici, prêt à être signé. Pour le sur mesure, nous vous appelons d&apos;abord.</p>
+        <Configurator onSubmit={(cart: Cart) => {
+          const lines = quoteLines(cart, defaultCatalog());
+          run(() => sb.rpc("request_quote", { p_lines: lines }), "Demande envoyée. Nous revenons vers vous avec le devis.").then((ok) => ok && go("devis"));
+        }} submitLabel="Envoyer ma demande" dark />
+      </>
+    ),
+  }[section] || clientDash)();
+
+  /* ----- Fenêtres ----- */
+  function modalLayer(m: NonNullable<Modal>) {
+    const close = () => setModal(null);
+    if (m.k === "sign" || m.k === "quote") {
+      const q = data!.quotes.find((x) => x.id === m.id);
+      if (!q) return null;
+      const t = linesTotals(q.lines);
+      return (
+        <Dialog title={m.k === "sign" ? `Signer le devis ${q.number}` : `Devis ${q.number}`} onClose={close}>
+          <QuoteDoc q={q} client={who(q.client_id)} />
+          {m.k === "sign" ? (
+            <form className="mt-5" onSubmit={async (e) => {
+              e.preventDefault();
+              const signer = String(new FormData(e.currentTarget).get("sig"));
+              const ok = await run(() => sb.rpc("sign_quote", { p_quote: q.id, p_signer: signer }), "Devis signé, merci ! Votre projet démarre.");
+              if (ok) go("factures");
+            }}>
+              <label className="block text-sm font-semibold">Signature : tapez votre nom complet
+                <input name="sig" required minLength={2} maxLength={100} placeholder={me!.full_name} className="field mt-1.5 !text-xl italic" style={{ fontFamily: "'Segoe Script','Brush Script MT',cursive" }} />
+              </label>
+              <label className="my-4 flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte ce devis. Un acompte de {fcfa(t.deposit)}{t.month ? ` et ${fcfa(t.month)} pour le premier mois` : ""} sera à régler.</label>
+              <button disabled={busy} className="btn-violet w-full">Signer le devis</button>
+            </form>
+          ) : (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button className={`btn-ghost ${SM}`} onClick={() => window.print()}><Printer className="h-4 w-4" /> Imprimer</button>
+              {!isTeam && q.status === "a_signer" && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
+              {isTeam && q.status === "demande" && (
+                <>
+                  <button className={`btn-violet ${SM}`} disabled={busy} onClick={() => run(() => sb.from("quotes").update({ status: "a_signer" }).eq("id", q.id), "Devis envoyé au client").then(close)}>Envoyer au client pour signature</button>
+                  <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => sb.from("quotes").update({ status: "refuse" }).eq("id", q.id), "Demande refusée").then(close)}>Refuser</button>
+                </>
+              )}
+            </div>
+          )}
+          {isTeam && q.status === "demande" && <p className="mt-3 text-[12px] text-nuit/50">Un prix à ajuster ? Refusez cette demande puis refaites le devis depuis « Clients ».</p>}
+        </Dialog>
+      );
+    }
+    if (m.k === "howpay") {
+      const i = data!.invoices.find((x) => x.id === m.id);
+      if (!i) return null;
+      const msg = `Bonjour Euliorix, je viens de payer la facture ${i.number} (${fcfa(i.amount)}).`;
+      return (
+        <Dialog title="Payer la facture" onClose={close}>
+          <div className="mb-4 flex items-center justify-between gap-4 rounded-xl bg-lavande p-4">
+            <span className="text-sm">{i.label}<span className="block font-mono text-xs text-nuit/50">{i.number}</span></span>
+            <b className="whitespace-nowrap font-display text-xl">{fcfa(i.amount)}</b>
+          </div>
+          <ol className="space-y-3 text-[15px]">
+            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet text-xs font-bold text-white">1</span><span>Envoyez <b>{fcfa(i.amount)}</b> par Orange Money ou MTN MoMo au <b className="whitespace-nowrap">{site.phone}</b> (Euliorix).</span></li>
+            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet text-xs font-bold text-white">2</span><span>Indiquez la référence <b className="font-mono">{i.number}</b> si on vous la demande.</span></li>
+            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet text-xs font-bold text-white">3</span><span>Prévenez-nous : la facture passe en « Payée » dès que nous avons vu le paiement, et votre reçu apparaît ici.</span></li>
+          </ol>
+          <a href={whatsappUrl(msg)} target="_blank" rel="noopener noreferrer" className="btn-spark mt-5 w-full"><WhatsAppIcon className="h-4 w-4" /> J&apos;ai payé, prévenir l&apos;équipe</a>
+          <p className="mt-3 text-center text-[13px] text-nuit/55">Virement ou espèces : écrivez-nous, nous vous donnons les détails.</p>
+        </Dialog>
+      );
+    }
+    if (m.k === "receipt") {
+      const i = data!.invoices.find((x) => x.id === m.id);
+      if (!i) return null;
+      const rows: [string, string][] = [["Client", label(i.client_id)], ["Objet", i.label], ["Payé le", fdate(i.paid_at || i.created_at)], ["Moyen", i.method || ""], ["Montant", fcfa(i.amount)]];
+      return (
+        <Dialog title="Reçu de paiement" onClose={close}>
+          <div className="rounded-xl p-5 ring-1 ring-violet-100">
+            <div className="mb-3 flex items-center justify-between"><b className="font-display text-violet">Euliorix</b><Badge tone="ok">Payé</Badge></div>
+            <p className="mb-3 font-mono text-xs text-nuit/50">Reçu · {i.number}</p>
+            {rows.map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-violet-100/70 py-2 text-sm"><span className="text-nuit/55">{k}</span><b className="text-right">{v}</b></div>)}
+          </div>
+          <button className={`btn-ghost mt-4 ${SM}`} onClick={() => window.print()}><Printer className="h-4 w-4" /> Imprimer</button>
+        </Dialog>
+      );
+    }
+    if (m.k === "markpaid") {
+      const i = data!.invoices.find((x) => x.id === m.id);
+      if (!i) return null;
+      return (
+        <Dialog title={`Encaisser ${i.number}`} onClose={close}>
+          <p className="mb-4 text-[15px]">{label(i.client_id)} · {i.label} · <b>{fcfa(i.amount)}</b></p>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const method = String(new FormData(e.currentTarget).get("method"));
+            run(() => sb.from("invoices").update({ status: "payee", method, paid_at: new Date().toISOString() }).eq("id", i.id), "Paiement enregistré").then(close);
+          }}>
+            <label className="block text-sm font-semibold">Payé par
+              <select name="method" className="field mt-1.5">{["Orange Money", "MTN MoMo", "Virement", "Espèces", "Carte"].map((x) => <option key={x}>{x}</option>)}</select>
+            </label>
+            <button disabled={busy} className="btn-violet mt-4 w-full">Marquer comme payée</button>
+          </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "modifs") {
+      return (
+        <Dialog title="Demander des changements" onClose={close}>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const note = String(new FormData(e.currentTarget).get("note"));
+            run(() => sb.rpc("request_changes", { p_id: m.id, p_note: note }), "Demande envoyée à l'équipe").then(close);
+          }}>
+            <label className="block text-sm font-semibold">Qu&apos;est-ce qui doit changer ?
+              <textarea name="note" required rows={4} maxLength={2000} placeholder="Par exemple : agrandir le logo, changer la photo d'accueil…" className="field mt-1.5" />
+            </label>
+            <button disabled={busy} className="btn-violet mt-4 w-full">Envoyer à l&apos;équipe</button>
+          </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "deliver" || m.k === "note") {
+      const isDel = m.k === "deliver";
+      return (
+        <Dialog title={isDel ? "Déposer une maquette ou une version de test" : "Ajouter une nouvelle au projet"} onClose={close}>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+            run(async () => {
+              if (isDel) {
+                const r = await sb.from("deliverables").insert({ project_id: m.pid, name: d.name.trim(), url: safeUrl(d.url.trim()) });
+                if (r.error) return r;
+                return sb.from("project_events").insert({ project_id: m.pid, body: `Nouveau dépôt : ${d.name.trim()}` });
+              }
+              return sb.from("project_events").insert({ project_id: m.pid, body: d.name.trim() });
+            }, isDel ? "Déposé. Le client le voit dans son espace." : "Ajouté à l'historique").then(close);
+          }}>
+            <label className="block text-sm font-semibold">{isDel ? "Nom" : "Ce que le client doit savoir"}
+              <input name="name" required maxLength={200} placeholder={isDel ? "Par exemple : maquettes de la page d'accueil" : "Par exemple : textes reçus, merci !"} className="field mt-1.5" />
+            </label>
+            {isDel && <label className="mt-3 block text-sm font-semibold">Lien (Figma, site de test…)<input name="url" type="url" placeholder="https://" className="field mt-1.5" /></label>}
+            <button disabled={busy} className="btn-violet mt-4 w-full">{isDel ? "Déposer" : "Ajouter"}</button>
+          </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "ticket") {
+      return (
+        <Dialog title="Nouveau message" onClose={close}>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+            run(async () => {
+              const r = await sb.from("tickets").insert({ client_id: uid, subject: d.subject.trim() }).select("id").single();
+              if (r.error) return r;
+              setTicketSel(r.data.id);
+              return sb.from("messages").insert({ ticket_id: r.data.id, body: d.t.trim() });
+            }, "Message envoyé. Nous vous répondons rapidement.").then(close);
+          }}>
+            <label className="block text-sm font-semibold">Sujet<input name="subject" required minLength={2} maxLength={150} className="field mt-1.5" /></label>
+            <label className="mt-3 block text-sm font-semibold">Message<textarea name="t" required rows={4} maxLength={3000} className="field mt-1.5" /></label>
+            <button disabled={busy} className="btn-violet mt-4 w-full">Envoyer</button>
+          </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "invoice") {
+      const clients = data!.profiles.filter((p) => p.role === "client");
+      return (
+        <Dialog title="Nouvelle facture" onClose={close}>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+            run(() => sb.from("invoices").insert({ client_id: d.client, label: d.label.trim(), amount: Math.max(0, Math.round(Number(d.amount))), due: d.due }), "Facture créée, le client la voit dans son espace").then(close);
+          }} className="space-y-3">
+            <label className="block text-sm font-semibold">Client
+              <select name="client" required defaultValue={m.client ?? ""} className="field mt-1.5">
+                <option value="" disabled>Choisissez…</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.company || c.full_name || c.email}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm font-semibold">Libellé<input name="label" required maxLength={200} placeholder="Par exemple : Solde · Site dynamique" className="field mt-1.5" /></label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm font-semibold">Montant (FCFA)<input name="amount" type="number" min={0} step={500} required className="field mt-1.5" /></label>
+              <label className="block text-sm font-semibold">À payer avant le<input name="due" type="date" required defaultValue={new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)} className="field mt-1.5" /></label>
+            </div>
+            <button disabled={busy} className="btn-violet w-full">Créer la facture</button>
+          </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "newquote") {
+      return (
+        <div className="es-fade fixed inset-0 z-[60] overflow-auto bg-nuit/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+          <div role="dialog" aria-modal="true" aria-label="Nouveau devis" className="es-pop mx-auto my-8 max-w-5xl rounded-3xl bg-lavande p-5 shadow-2xl sm:p-8">
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <h3 className="font-display text-lg font-bold">Devis pour {label(m.client)}</h3>
+              <button onClick={close} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white hover:bg-violet-100"><X className="h-4 w-4" /></button>
+            </div>
+            <Configurator dark submitLabel="Envoyer au client pour signature" onSubmit={(cart) => {
+              run(() => sb.from("quotes").insert({ client_id: m.client, status: "a_signer", lines: quoteLines(cart, defaultCatalog()) }), "Devis envoyé, le client peut le signer").then(close);
+            }} />
+          </div>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  return (
+    <div>
+      <div className="cut cut-lg overflow-hidden rounded-3xl bg-lavande/50 ring-1 ring-violet-100 lg:grid lg:grid-cols-[230px_1fr]">
+        <aside className="bg-nuit p-3 text-white/80 lg:flex lg:flex-col lg:p-4">
+          <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10">
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold ${isTeam ? "bg-violet text-white" : "bg-spark text-nuit"}`}>{isTeam ? "EX" : initials(me.company || me.full_name || me.email)}</span>
+            <div className="min-w-0">
+              <b className="block truncate text-[13.5px] text-white">{isTeam ? "Euliorix" : me.company || me.full_name || me.email}</b>
+              <span className="text-[11.5px] text-white/50">{isTeam ? "Espace équipe" : "Espace client"}</span>
+            </div>
+          </div>
+          <nav aria-label="Menu de l'espace" className="snap-row -mx-3 flex gap-1 overflow-x-auto px-3 lg:mx-0 lg:flex-1 lg:flex-col lg:overflow-visible lg:px-0">
+            {nav.map((it) => {
+              const on = section === it.v || (it.v === "projets" && section === "projet");
+              return (
+                <button key={it.v} onClick={() => go(it.v)} aria-current={on ? "page" : undefined}
+                  className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${on ? "bg-spark/15 text-white [&_svg]:text-spark" : "text-white/70 hover:bg-white/5 hover:text-white"}`}>
+                  {it.icon} {it.label}
+                  {!!it.n && <span className="ml-auto rounded-full bg-spark px-1.5 font-mono text-[11px] font-bold text-nuit">{it.n}</span>}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="mt-2 flex gap-1 border-t border-white/10 pt-2 lg:flex-col">
+            {!isTeam && <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-white/60 hover:bg-white/5 hover:text-white"><WhatsAppIcon className="h-[18px] w-[18px]" /> WhatsApp</a>}
+            <button onClick={() => sb.auth.signOut()} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-white/60 hover:bg-white/5 hover:text-white"><LogOut className="h-[18px] w-[18px]" /> Se déconnecter</button>
+          </div>
+        </aside>
+        <div className="@container min-w-0 p-4 sm:p-7">
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            {section === "projet" && (
+              <button onClick={() => go("projets")} aria-label="Retour aux projets" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 hover:bg-lavande"><ArrowLeft className="h-4 w-4" /></button>
+            )}
+            <h2 className="flex-1 text-xl font-bold sm:text-2xl">{titles[section] || ""}</h2>
+            <button onClick={load} aria-label="Actualiser" title="Actualiser" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 hover:bg-lavande"><RefreshCw className="h-4 w-4" /></button>
+          </div>
+          <div key={view} className="es-view">{content}</div>
+        </div>
+      </div>
+      {modal && modalLayer(modal)}
+      {toastMsg && <div role="status" className="es-toast fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-xl bg-nuit px-5 py-3 text-sm text-white shadow-2xl">{toastMsg}</div>}
+    </div>
+  );
+}
+
+function QuoteDoc({ q, client }: { q: Quote; client?: Profile }) {
+  const t = linesTotals(q.lines);
+  return (
+    <div className="rounded-xl p-5 text-sm ring-1 ring-violet-100">
+      <div className="mb-4 flex justify-between gap-4">
+        <div><b className="font-display text-violet">Euliorix</b><div className="font-mono text-xs text-nuit/50">Devis {q.number} · {fdate(q.created_at)}</div></div>
+        {client && <div className="text-right"><b>{client.company || client.full_name}</b><div className="text-nuit/55">{client.full_name}</div></div>}
+      </div>
+      {q.lines.map((l, k) => (
+        <div key={k} className="flex justify-between gap-4 border-t border-violet-100/70 py-2">
+          <span>{l.name}{l.q > 1 ? ` × ${l.q}` : ""}{l.from && <span className="text-xs text-nuit/50"> (à partir de)</span>}</span>
+          <span className="whitespace-nowrap">{fcfa(l.price * l.q)}{l.unit === "mois" ? " / mois" : ""}</span>
+        </div>
+      ))}
+      <div className="flex justify-between border-t-2 border-violet-100 py-2"><b>Total du projet</b><b>{fcfa(t.once)}</b></div>
+      {t.month > 0 && <div className="flex justify-between py-1"><span>Abonnement</span><span>{fcfa(t.month)} / mois</span></div>}
+      <div className="flex justify-between py-1"><span>Acompte à la commande (50 %)</span><b className="text-violet">{fcfa(t.deposit)}</b></div>
+      <p className="mt-3 text-xs text-nuit/50">Prix en FCFA, valables 30 jours. Solde à la livraison. Deux séries de modifications incluses.{q.signer ? ` Signé en ligne par ${q.signer} le ${fdate(q.signed_at || q.created_at)}.` : ""}</p>
+    </div>
+  );
+}

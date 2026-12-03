@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { UserRound } from "lucide-react";
-import { steps, values } from "@/lib/data";
+import { founder, steps, values } from "@/lib/data";
 import { PageHero } from "@/components/PageHero";
 import { IconBadge } from "@/components/Icon";
 import { Stage, TimelineFill, Words } from "@/components/AboutMotion";
@@ -46,22 +46,28 @@ export default function AProposPage() {
               </div>
               <div data-a="rise" className="ab-lift cut rounded-2xl bg-lavande p-6" style={d(740)}>
                 <h3 className="text-lg font-bold">Notre vision</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-nuit/75">Devenir le partenaire technique de référence de celles et ceux qui veulent un produit solide, sans jargon et sans mauvaise surprise.</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-nuit/75">Être l'équipe à qui l'on confie son projet l'esprit tranquille : un travail solide, expliqué simplement, au prix annoncé.</p>
               </div>
             </div>
           </Stage>
 
-          {/* Un visage — À COMPLÉTER : remplacer par /fondateur.jpg */}
+          {/* Un visage */}
           <Stage className="ab-portrait">
             <figure data-a="zoom" className="cut cut-lg relative overflow-hidden rounded-3xl bg-violet p-3" style={d(150)}>
               <span aria-hidden className="ab-curtain pointer-events-none absolute inset-0 z-10 bg-spark" style={d(150)} />
-              <div className="flex aspect-[4/5] flex-col items-center justify-center gap-4 rounded-2xl bg-violet-900/60 text-center text-white/70">
-                <UserRound className="ab-float h-20 w-20" strokeWidth={1.5} aria-hidden />
-                <p className="px-8 font-mono text-sm">Photo du fondateur<br />à venir</p>
+              <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-violet-900/60">
+                {founder.photo ? (
+                  <Image src={founder.photo} alt={founder.name || founder.role} fill sizes="(min-width: 1024px) 420px, 90vw" className="object-cover object-top" />
+                ) : (
+                  <div className="flex h-full flex-col items-center justify-center gap-4 text-center text-white/70">
+                    <UserRound className="ab-float h-20 w-20" strokeWidth={1.5} aria-hidden />
+                    <p className="px-8 font-mono text-sm">Photo du fondateur<br />à venir</p>
+                  </div>
+                )}
               </div>
               <figcaption data-a="rise" className="px-4 pb-3 pt-5 text-white" style={d(800)}>
-                <p className="font-display text-lg font-bold">Le fondateur</p>
-                <p className="text-sm text-white/70">Fondateur d&apos;Euliorix</p>
+                <p className="font-display text-lg font-bold">{founder.name || "Le fondateur"}</p>
+                <p className="text-sm text-white/70">{founder.role}</p>
               </figcaption>
             </figure>
           </Stage>

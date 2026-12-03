@@ -11,9 +11,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
 };
 
-export default async function ContactPage({ searchParams }: { searchParams: Promise<{ offre?: string; service?: string }> }) {
-  const { offre, service } = await searchParams;
-  const initialMessage = offre ? `Bonjour, je suis intéressé(e) par la formule « ${offre} ». ` : service ? `Bonjour, j'aimerais en savoir plus sur : ${service}. ` : "";
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ offre?: string; service?: string; projet?: string }> }) {
+  const { offre, service, projet } = await searchParams;
+  const initialMessage = projet ? projet.slice(0, 2500) : offre ? `Bonjour, je suis intéressé(e) par la formule « ${offre} ». ` : service ? `Bonjour, j'aimerais en savoir plus sur : ${service}. ` : "";
 
   return (
     <>
