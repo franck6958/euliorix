@@ -431,6 +431,9 @@
 @keyframes cfg-total { from { opacity: .4; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
 .cfg-line { animation: es-in .35s ease-out both; }
 .es-view { animation: es-in .4s cubic-bezier(.2,.8,.2,1) both; }
+/* Le cadre de l'espace grandit ou revient à sa taille en douceur quand on change de rubrique. */
+.es-grow { transition: height .55s cubic-bezier(.22,1,.36,1); }
+.es-grow-w { transition: max-width .55s cubic-bezier(.22,1,.36,1); }
 .es-pop { animation: es-pop .45s cubic-bezier(.2,.8,.2,1) both; }
 .es-fade { animation: es-fade .2s ease-out both; }
 .es-toast { animation: es-toast .35s cubic-bezier(.3,1.4,.5,1) both; }
@@ -442,6 +445,7 @@
 @keyframes es-bar { from { transform: scaleY(0); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .cfg-total, .cfg-line, .es-view, .es-pop, .es-fade, .es-toast, .es-bar { animation: none !important; }
+  .es-grow, .es-grow-w { transition: none; }
 }
 @media print {
   body * { visibility: hidden; }

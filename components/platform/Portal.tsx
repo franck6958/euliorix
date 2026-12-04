@@ -339,7 +339,51 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   const [modal, setModal] = useState<Modal>(null);
   const [toastMsg, setToast] = useState<string | null>(null);
   const [openLead, setOpenLead] = useState<string | null>(null);
+  // Hauteur animée du contenu : le cadre garde la taille du menu et ne grandit que si la rubrique est plus grande.
+  const [bodyH, setBodyH] = useState<number | null>(null);
+  // Même principe en largeur : largeur de base, élargie seulement si un tableau ne tient pas.
+  const [panelW, setPanelW] = useState<number | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const bodyEl = useRef<HTMLDivElement | null>(null);
+  const fitWidth = useCallback(() => {
+    const panel = panelRef.current;
+    const body = bodyEl.current;
+    if (!panel || !body) return;
+    if (window.innerWidth < 1024) return setPanelW(null); // sur mobile, toute la largeur
+    const avail = panel.parentElement?.clientWidth ?? panel.offsetWidth;
+    const base = Math.min(PANEL_BASE, avail);
+    let delta = -Infinity;
+    body.querySelectorAll("table").forEach((t) => {
+      const box = t.parentElement;
+      if (!box) return;
+      const prev = t.style.width;
+      t.style.width = "min-content"; // largeur minimale dont le tableau a besoin
+      const need = t.offsetWidth;
+      t.style.width = prev;
+      delta = Math.max(delta, need - box.clientWidth);
+    });
+    const target = delta === -Infinity ? base : Math.round(panel.offsetWidth + delta);
+    setPanelW(Math.max(base, Math.min(avail, target)));
+  }, []);
+  const bodyObs = useRef<ResizeObserver | null>(null);
+  const bodyRef = useCallback((el: HTMLDivElement | null) => {
+    bodyObs.current?.disconnect();
+    bodyObs.current = null;
+    bodyEl.current = el;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      setBodyH(el.offsetHeight);
+      fitWidth();
+    });
+    ro.observe(el);
+    bodyObs.current = ro;
+  }, [fitWidth]);
+  useEffect(() => {
+    window.addEventListener("resize", fitWidth);
+    return () => window.removeEventListener("resize", fitWidth);
+  }, [fitWidth]);
   const [stageFilter, setStageFilter] = useState<number | null>(null);
+  const [quoteFilter, setQuoteFilter] = useState<Quote["status"] | "tous">("tous");
   const [busy, setBusy] = useState(false);
   const [ticketSel, setTicketSel] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>([]);
@@ -446,8 +490,6 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
         { v: "compte", icon: <UserIcon className={ic} />, label: "Mon compte" },
       ];
 
-  const quoteBadge = (s: Quote["status"]) =>
-    s === "demande" ? <Badge tone="info">{isTeam ? "À préparer" : "En préparation"}</Badge> : s === "a_signer" ? <Badge tone="warn">À signer</Badge> : s === "signe" ? <Badge tone="ok">Signé</Badge> : <Badge tone="mut">Refusé</Badge>;
   const invoiceBadge = (i: Invoice) => (i.status === "payee" ? <Badge tone="ok">Payée</Badge> : i.due < T ? <Badge tone="err">En retard</Badge> : <Badge tone="warn">À payer</Badge>);
 
   /* ----- Vues ----- */
@@ -539,34 +581,46 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
       const last = STAGES.length - 1;
       return (
         <div className="space-y-5">
-          {/* Pipeline : nombre de projets à chaque étape, cliquable pour filtrer */}
-          <div className="grid grid-cols-3 gap-2 @2xl:grid-cols-6">
-            {STAGES.map((st, i) => {
-              const n = ps.filter((p) => p.stage === i).length;
-              const on = stageFilter === i;
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setStageFilter(on ? null : i)}
-                  className={`group relative overflow-hidden rounded-xl p-3 text-left ring-1 transition-all ${on ? "bg-violet text-white ring-violet shadow-lg shadow-violet/20" : "bg-white ring-violet-100 hover:-translate-y-0.5 hover:ring-violet-300"}`}
-                >
-                  <span className="absolute inset-x-0 top-0 flex h-1 gap-0.5">
-                    {STAGES.map((_, k) => <span key={k} className={`flex-1 ${k <= i ? (on ? "bg-spark" : "bg-violet") : on ? "bg-white/20" : "bg-violet-100"}`} />)}
-                  </span>
-                  <span className={`mt-1 block font-display text-2xl font-extrabold ${on ? "text-white" : n ? "text-violet" : "text-nuit/25"}`}>{n}</span>
-                  <span className={`block truncate text-[11.5px] font-semibold ${on ? "text-white/80" : "text-nuit/55"}`}>{i + 1}. {st}</span>
+          {/* Suivi des étapes : une pastille par étape, reliées par une ligne */}
+          <div className="rounded-2xl bg-white p-4 ring-1 ring-violet-100 sm:p-6">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="font-display text-[11px] font-bold uppercase tracking-wider text-nuit/50">Avancement des projets</p>
+                <p className="mt-1 font-display text-lg font-bold text-nuit">
+                  {ps.filter((p) => p.stage < last).length} en cours
+                  <span className="mx-2 text-nuit/20">·</span>
+                  <span className="text-emerald-700">{ps.filter((p) => p.stage >= last).length} livré{ps.filter((p) => p.stage >= last).length > 1 ? "s" : ""}</span>
+                </p>
+              </div>
+              {stageFilter !== null && (
+                <button type="button" onClick={() => setStageFilter(null)} className="inline-flex items-center gap-1.5 rounded-full bg-lavande px-3 py-1.5 text-[13px] font-semibold text-violet hover:bg-violet-100">
+                  {STAGES[stageFilter]} <X className="h-3.5 w-3.5" />
                 </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-nuit/60">
-              {stageFilter === null ? <>{ps.length} projet{ps.length > 1 ? "s" : ""} au total</> : <>{shown.length} projet{shown.length > 1 ? "s" : ""} à l&apos;étape <b className="text-nuit">{STAGES[stageFilter]}</b></>}
-            </p>
-            {stageFilter !== null && <button type="button" onClick={() => setStageFilter(null)} className="text-sm font-semibold text-violet hover:underline">Voir tous les projets</button>}
+              )}
+            </div>
+            <ol className="relative grid grid-cols-6">
+              <span aria-hidden className="absolute left-[8.33%] right-[8.33%] top-[18px] h-0.5 rounded-full bg-violet-100" />
+              {STAGES.map((st, i) => {
+                const n = ps.filter((p) => p.stage === i).length;
+                const on = stageFilter === i;
+                return (
+                  <li key={st} className="relative flex flex-col items-center text-center">
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={`${st} : ${n} projet${n > 1 ? "s" : ""}`}
+                      onClick={() => setStageFilter(on ? null : i)}
+                      className={`relative flex h-9 w-9 items-center justify-center rounded-full font-display text-sm font-extrabold transition-all hover:scale-110 ${
+                        on ? "bg-spark text-nuit ring-4 ring-spark/25" : n ? "bg-violet text-white ring-4 ring-violet/15" : "bg-white text-nuit/35 ring-2 ring-violet-100"
+                      }`}
+                    >
+                      {n}
+                    </button>
+                    <span className={`mt-2 px-0.5 text-[10.5px] font-semibold leading-tight [overflow-wrap:anywhere] hyphens-auto sm:text-xs ${on ? "text-nuit" : n ? "text-violet" : "text-nuit/45"}`}>{st}</span>
+                  </li>
+                );
+              })}
+            </ol>
           </div>
 
           {shown.length ? (
@@ -601,9 +655,21 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
               })}
             </div>
           ) : (
-            <Card>
-              <Empty>{stageFilter === null ? "Pas encore de projet. Un projet est créé automatiquement dès qu'un client signe un devis." : `Aucun projet à l'étape « ${STAGES[stageFilter]} ».`}</Empty>
-            </Card>
+            <div className="flex flex-col items-center rounded-2xl border-2 border-dashed border-violet-100 bg-white/60 px-6 py-12 text-center">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-lavande text-violet"><Folder className="h-6 w-6" /></span>
+              {stageFilter === null ? (
+                <>
+                  <h3 className="mt-4 font-display text-lg font-bold">Aucun projet pour l&apos;instant</h3>
+                  <p className="mt-1.5 max-w-sm text-[14px] text-nuit/60">Un projet est créé automatiquement dès qu&apos;un client signe un devis. Il apparaîtra ici, à l&apos;étape « Cadrage ».</p>
+                  <button type="button" onClick={() => go("devis")} className={`btn-violet mt-5 ${SM}`}><FileText className="h-4 w-4" /> Voir les devis</button>
+                </>
+              ) : (
+                <>
+                  <h3 className="mt-4 font-display text-lg font-bold">Aucun projet à l&apos;étape « {STAGES[stageFilter]} »</h3>
+                  <button type="button" onClick={() => setStageFilter(null)} className="mt-3 text-sm font-semibold text-violet hover:underline">Voir tous les projets</button>
+                </>
+              )}
+            </div>
           )}
         </div>
       );
@@ -696,27 +762,105 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   }
 
   function quotesView(clientId?: string) {
-    const qs = data!.quotes.filter((q) => !clientId || q.client_id === clientId);
-    return (
-      <Table head={isTeam ? ["Numéro", "Client", "Services", "Date", "Montant", "Statut", ""] : ["Numéro", "Services", "Date", "Montant", "Statut", ""]} empty={!qs.length}>
+    const all = data!.quotes.filter((q) => !clientId || q.client_id === clientId);
+    const full = !clientId; // page Devis complète (et non la liste dans la fiche d'un client)
+    const qs = full && quoteFilter !== "tous" ? all.filter((q) => q.status === quoteFilter) : all;
+    const sum = (st: Quote["status"]) => all.filter((q) => q.status === st).reduce((n, q) => n + linesTotals(q.lines).once, 0);
+    const count = (st: Quote["status"]) => all.filter((q) => q.status === st).length;
+    const decided = count("signe") + count("refuse");
+
+    const table = (
+      <Table head={isTeam ? ["Devis", "Client", "Services", "Montant", "Progression", ""] : ["Devis", "Services", "Montant", "Progression", ""]} empty={!qs.length} emptyText={quoteFilter === "tous" ? "Aucun devis pour le moment." : "Aucun devis avec ce statut."}>
         {qs.map((q) => {
           const t = linesTotals(q.lines);
+          const more = q.lines.length - 2;
           return (
             <tr key={q.id}>
-              <td className="whitespace-nowrap font-mono text-[13px]">{q.number}</td>
-              {isTeam && <td>{label(q.client_id)}</td>}
-              <td>{q.lines.map((l) => l.name).join(", ")}</td>
-              <td className="whitespace-nowrap">{fdate(q.created_at)}</td>
-              <td className="whitespace-nowrap text-right"><b>{fcfa(t.once)}</b>{t.month > 0 && <div className="text-xs text-nuit/50">+ {fcfa(t.month)} / mois</div>}</td>
-              <td>{quoteBadge(q.status)}</td>
+              <td className="whitespace-nowrap">
+                <b className="block font-mono text-[13px] text-nuit">{q.number}</b>
+                <span className="text-xs text-nuit/50">{fdate(q.created_at)}</span>
+              </td>
+              {isTeam && (
+                <td className="max-w-[180px]">
+                  <span className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-spark/20 text-[10px] font-extrabold text-[#8a5300]">{initials(label(q.client_id))}</span>
+                    <span className="truncate text-[13.5px] font-semibold text-nuit">{label(q.client_id)}</span>
+                  </span>
+                </td>
+              )}
+              <td>
+                <div className="flex flex-wrap gap-1.5">
+                  {q.lines.slice(0, 2).map((l, k) => <span key={k} className="max-w-[200px] truncate rounded-md bg-lavande px-2 py-0.5 text-xs font-medium text-violet">{l.name}</span>)}
+                  {more > 0 && <span title={q.lines.slice(2).map((l) => l.name).join(", ")} className="rounded-md bg-violet-100/60 px-2 py-0.5 text-xs font-semibold text-violet">+{more}</span>}
+                </div>
+              </td>
               <td className="whitespace-nowrap text-right">
-                <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "quote", id: q.id })}>{isTeam && q.status === "demande" ? "Vérifier" : "Voir"}</button>{" "}
-                {!isTeam && q.status === "a_signer" && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
+                <b className="font-display text-[15px] text-nuit">{fcfa(t.once)}</b>
+                {t.month > 0 && <div className="text-xs text-nuit/50">+ {fcfa(t.month)} / mois</div>}
+              </td>
+              <td><QuoteSteps status={q.status} team={isTeam} /></td>
+              <td>
+                <div className="flex items-center justify-end gap-2">
+                  <button className={`${isTeam && q.status === "demande" ? "btn-violet" : "btn-ghost"} ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "quote", id: q.id })}>
+                    {isTeam && q.status === "demande" ? "Préparer" : <><Eye className="h-4 w-4" /> Voir</>}
+                  </button>
+                  {!isTeam && q.status === "a_signer" && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
+                </div>
               </td>
             </tr>
           );
         })}
       </Table>
+    );
+    if (!full) return table;
+
+    return (
+      <div className="space-y-5">
+        {/* Progression des devis : demande, envoi, signature */}
+        <div className="rounded-2xl bg-white p-4 ring-1 ring-violet-100 sm:p-5">
+          <ol className="grid gap-3 @2xl:grid-cols-3 @2xl:gap-0">
+            {([
+              ["demande", isTeam ? "Demandes à préparer" : "Demandes en préparation", count("demande") ? `${count("demande")} en attente` : "Rien en attente"],
+              ["a_signer", "Envoyés, à signer", fcfa(sum("a_signer"))],
+              ["signe", "Signés", fcfa(sum("signe"))],
+            ] as const).map(([st, l, sub], i) => {
+              const on = quoteFilter === st;
+              const n = count(st);
+              return (
+                <li key={st} className="relative @2xl:px-2 first:@2xl:pl-0 last:@2xl:pr-0">
+                  {i > 0 && <span aria-hidden className="absolute -left-1.5 top-1/2 z-10 hidden h-3 w-3 -translate-y-1/2 rotate-45 border-r-2 border-t-2 border-violet-200 @2xl:block" />}
+                  <button type="button" aria-pressed={on} onClick={() => setQuoteFilter(on ? "tous" : st)}
+                    className={`flex w-full items-center gap-3 rounded-xl p-3 text-left transition-all ${on ? "bg-violet text-white shadow-lg shadow-violet/20" : "bg-lavande/60 hover:bg-lavande"}`}>
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-lg font-extrabold ${on ? "bg-white text-violet" : n ? "bg-violet text-white" : "bg-white text-nuit/30 ring-1 ring-violet-100"}`}>{n}</span>
+                    <span className="min-w-0">
+                      <span className={`block text-[11px] font-bold uppercase tracking-wider ${on ? "text-white/70" : "text-nuit/50"}`}>{i + 1}. {l}</span>
+                      <span className={`block truncate font-display text-[15px] font-bold ${on ? "text-white" : "text-nuit"}`}>{sub}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-4 border-t border-violet-100 pt-4">
+            <div className="mb-1.5 flex flex-wrap justify-between gap-2 text-xs text-nuit/55">
+              <span>Taux de signature : <b className="text-violet">{decided ? `${Math.round((count("signe") / decided) * 100)} %` : "—"}</b>{decided ? ` (${count("signe")} signé${count("signe") > 1 ? "s" : ""} sur ${decided})` : ""}</span>
+              <span className="flex items-center gap-3">
+                <button type="button" onClick={() => setQuoteFilter(quoteFilter === "refuse" ? "tous" : "refuse")} className={`font-semibold hover:underline ${quoteFilter === "refuse" ? "text-violet" : ""}`}>{count("refuse")} refusé{count("refuse") > 1 ? "s" : ""}</button>
+                {quoteFilter !== "tous" && <button type="button" onClick={() => setQuoteFilter("tous")} className="font-semibold text-violet hover:underline">Voir tous les devis ({all.length})</button>}
+              </span>
+            </div>
+            <div className="flex h-2 overflow-hidden rounded-full bg-lavande">
+              {all.length > 0 && (["signe", "a_signer", "demande", "refuse"] as const).map((st) => (
+                <span key={st} title={st} style={{ width: `${(count(st) / all.length) * 100}%` }} className={st === "signe" ? "bg-emerald-500" : st === "a_signer" ? "bg-spark" : st === "demande" ? "bg-violet" : "bg-nuit/20"} />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {!isTeam && <div className="flex justify-end"><button type="button" onClick={() => go("commander")} className={`btn-violet ${SM}`}><Plus className="h-4 w-4" /> Demander un devis</button></div>}
+
+        {table}
+      </div>
     );
   }
 
@@ -1206,10 +1350,14 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
             const note = String(new FormData(e.currentTarget).get("note"));
             run(() => act("deliverable.changes", { id: m.id, note }),"Demande envoyée à l'équipe").then(close);
           }}>
-            <label className="block text-sm font-semibold">Qu&apos;est-ce qui doit changer ?
-              <textarea name="note" required rows={4} maxLength={2000} placeholder="Par exemple : agrandir le logo, changer la photo d'accueil…" className="field mt-1.5" />
-            </label>
-            <button disabled={busy} className="btn-violet mt-4 w-full">Envoyer à l&apos;équipe</button>
+            <EasyText
+              name="note"
+              label="Qu'est-ce qui doit changer ?"
+              help="Écrivez comme vous le diriez à l'oral. Vous pouvez aussi toucher une phrase pour l'ajouter."
+              placeholder="Par exemple : agrandir le logo, changer la photo d'accueil…"
+              ideas={["Agrandir le logo.", "Changer la photo d'accueil.", "Corriger une faute dans un texte.", "Changer une couleur.", "Ajouter mon numéro WhatsApp.", "Déplacer une partie de la page."]}
+            />
+            <button disabled={busy} className="btn-violet mt-5 w-full !py-3.5 text-base">Envoyer à l&apos;équipe</button>
           </form>
         </Dialog>
       );
@@ -1246,9 +1394,11 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
               return r;
             },"Message envoyé. Nous vous répondons rapidement.").then(close);
           }}>
-            <label className="block text-sm font-semibold">Sujet<input name="subject" required minLength={2} maxLength={150} className="field mt-1.5" /></label>
-            <label className="mt-3 block text-sm font-semibold">Message<textarea name="t" required rows={4} maxLength={3000} className="field mt-1.5" /></label>
-            <button disabled={busy} className="btn-violet mt-4 w-full">Envoyer</button>
+            <TopicPicker />
+            <div className="mt-4">
+              <EasyText name="t" label="Votre message" help="Expliquez simplement. Si c'est un problème, dites sur quelle page et ce que vous voyez." placeholder="Par exemple : je voudrais changer le numéro de téléphone sur la page Contact." />
+            </div>
+            <button disabled={busy} className="btn-violet mt-5 w-full !py-3.5 text-base">Envoyer mon message</button>
           </form>
         </Dialog>
       );
@@ -1358,7 +1508,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
 
   return (
     <div>
-      <div className="cut cut-lg overflow-hidden rounded-3xl bg-lavande/50 ring-1 ring-violet-100 lg:grid lg:grid-cols-[230px_1fr]">
+      <div ref={panelRef} style={{ maxWidth: panelW ?? undefined }} className="es-grow-w cut cut-lg mx-auto overflow-hidden rounded-3xl bg-lavande/50 ring-1 ring-violet-100 lg:grid lg:grid-cols-[230px_1fr]">
         <aside className="bg-nuit p-3 text-white/80 lg:flex lg:flex-col lg:p-4">
           <div className="mb-4 flex items-center justify-center rounded-xl bg-white px-4 py-3">
             <img src="/logo-euliorix-site.png" alt="Euliorix" width={1729} height={418} className="h-8 w-auto" />
@@ -1403,7 +1553,8 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
             <button onClick={signOut} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-spark hover:text-nuit"><LogOut className="h-3.5 w-3.5" /> Se déconnecter</button>
           </div>
         </aside>
-        <div className="@container min-w-0 p-4 sm:p-7">
+        <div style={{ height: bodyH ?? "auto" }} className="es-grow min-w-0 self-start overflow-hidden">
+        <div ref={bodyRef} className="@container min-w-0 p-4 sm:p-7">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             {section === "projet" && (
               <button onClick={() => go("projets")} aria-label="Retour aux projets" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 hover:bg-lavande"><ArrowLeft className="h-4 w-4" /></button>
@@ -1413,9 +1564,91 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
           </div>
           <div key={view} className="es-view">{content}</div>
         </div>
+        </div>
       </div>
       {modal && modalLayer(modal)}
       {toastMsg && <div role="status" className="es-toast fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-xl bg-nuit px-5 py-3 text-sm text-white shadow-2xl">{toastMsg}</div>}
+    </div>
+  );
+}
+
+/** Sujets proposés pour un nouveau message : un clic remplit le sujet, modifiable ensuite. */
+const TOPICS = ["Modifier un texte ou une photo", "Un problème sur mon site", "Une question sur une facture", "Ajouter une nouvelle page", "Autre question"];
+
+function TopicPicker() {
+  const [subject, setSubject] = useState("");
+  return (
+    <div>
+      <p className="text-sm font-semibold">De quoi s&apos;agit-il ?</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {TOPICS.map((t) => {
+          const on = subject === t;
+          return (
+            <button key={t} type="button" onClick={() => setSubject(t)}
+              className={`flex items-center gap-2.5 rounded-xl border-2 px-3.5 py-2.5 text-left text-[14px] transition-colors ${on ? "border-violet bg-lavande/50 font-semibold text-violet" : "border-violet-100 hover:border-violet-300"}`}>
+              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-violet bg-violet text-white" : "border-violet-200"}`}>{on && <Check className="h-3 w-3" strokeWidth={3.5} />}</span>
+              {t}
+            </button>
+          );
+        })}
+      </div>
+      <label className="mt-3 block text-[13px] font-semibold text-nuit/60">Sujet (vous pouvez le modifier)
+        <input name="subject" required minLength={2} maxLength={150} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Choisissez une case ci-dessus ou écrivez ici" className="field mt-1.5 !text-base" />
+      </label>
+    </div>
+  );
+}
+
+/** Zone de texte avec une aide et, au besoin, des phrases à ajouter en un clic. */
+function EasyText({ name, label, help, placeholder, ideas = [] }: { name: string; label: string; help: string; placeholder: string; ideas?: string[] }) {
+  const [v, setV] = useState("");
+  const add = (t: string) => setV((m) => (m.includes(t) ? m : `${m.trim()}${m.trim() ? "\n" : ""}${t}`));
+  return (
+    <div>
+      <label className="block text-sm font-semibold">{label}
+        <textarea name={name} required rows={4} maxLength={3000} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} className="field mt-1.5 !text-base" />
+      </label>
+      <p className="mt-1.5 text-[13px] text-nuit/55">{help}</p>
+      {ideas.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {ideas.map((t) => {
+            const used = v.includes(t);
+            return (
+              <button key={t} type="button" disabled={used} onClick={() => add(t)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors ${used ? "bg-violet text-white" : "bg-lavande text-violet hover:bg-violet-100"}`}>
+                {used ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {t}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Largeur de base du cadre de l'espace sur ordinateur (comme le reste du site). */
+const PANEL_BASE = 1152;
+
+/** Où en est un devis : demande, envoyé, signé (ou refusé). */
+function QuoteSteps({ status, team }: { status: Quote["status"]; team: boolean }) {
+  const steps = [team ? "Demande" : "Demandé", "Envoyé", status === "refuse" ? "Refusé" : "Signé"];
+  const at = status === "demande" ? 0 : status === "a_signer" ? 1 : 2;
+  const bad = status === "refuse";
+  return (
+    <div className="w-[170px]">
+      <div className="flex items-center">
+        {steps.map((_, i) => (
+          <span key={i} className="flex flex-1 items-center last:flex-none">
+            <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white ${i < at || (i === at && at === 2) ? (bad && i === 2 ? "bg-nuit/40" : "bg-emerald-500") : i === at ? "bg-spark ring-4 ring-spark/20" : "bg-lavande ring-1 ring-violet-100"}`}>
+              {(i < at || (i === 2 && at === 2)) && (bad && i === 2 ? <X className="h-3 w-3" strokeWidth={3} /> : <Check className="h-3 w-3" strokeWidth={3} />)}
+            </span>
+            {i < steps.length - 1 && <span className={`mx-1 h-0.5 flex-1 rounded-full ${i < at ? "bg-emerald-500" : "bg-violet-100"}`} />}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1.5 flex justify-between text-[10.5px] font-semibold">
+        {steps.map((l, i) => <span key={l} className={i === at ? (bad ? "text-nuit/60" : at === 2 ? "text-emerald-700" : "text-[#8a5300]") : "text-nuit/40"}>{l}</span>)}
+      </div>
     </div>
   );
 }
