@@ -10,6 +10,7 @@ import { fdate, initials } from "@/lib/demo";
 import { Configurator } from "./Configurator";
 import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
+import { NotificationBell, useNotifications } from "./Notifications";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 
 /* ---------- Types des données en base ---------- */
@@ -18,17 +19,19 @@ type PEvent = { id: string; project_id: string; body: string; created_at: string
 type Deliverable = { id: string; project_id: string; name: string; url: string; status: "a_valider" | "valide" | "modifs"; note: string; created_at: string };
 type Project = { id: string; client_id: string; name: string; stage: number; start_date: string; eta: string | null; mods_left: number; created_at: string; project_events: PEvent[]; deliverables: Deliverable[] };
 type Quote = { id: string; number: string; client_id: string; status: "demande" | "a_signer" | "signe" | "refuse"; lines: QuoteLine[]; signer: string | null; signed_at: string | null; project_id: string | null; created_at: string };
-type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string };
+type Payment = { id: string; number: string | null; invoice_id: string; client_id: string; amount: number; method: string; channel: "manuel" | "notchpay"; status: "en_attente" | "verifie" | "refuse"; note: string; reference?: string | null; created_at: string; verified_at: string | null };
+type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
 type Msg = { id: string; ticket_id: string; author_id: string; from_team: boolean; body: string; created_at: string };
 type Ticket = { id: string; client_id: string; subject: string; status: "ouvert" | "resolu"; created_at: string; messages: Msg[] };
 type Lead = { id: string; name: string; email: string; phone: string; project_type: string; budget: string; delay: string; message: string; status: "nouveau" | "contacte" | "converti"; created_at: string };
-type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; tickets: Ticket[]; leads: Lead[] };
+type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; tickets: Ticket[]; leads: Lead[]; online: boolean };
 
 type Modal =
   | { k: "sign"; id: string }
   | { k: "quote"; id: string }
   | { k: "howpay"; id: string }
   | { k: "receipt"; id: string }
+  | { k: "payments"; id: string }
   | { k: "markpaid"; id: string }
   | { k: "modifs"; id: string }
   | { k: "deliver"; pid: string }
@@ -43,6 +46,17 @@ type Modal =
 const today = () => new Date().toISOString().slice(0, 10);
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : "");
 const sumOf = (xs: { amount: number }[]) => xs.reduce((n, x) => n + x.amount, 0);
+/** Total payé (paiements vérifiés) et reste à payer. */
+const paidOf = (xs: Invoice[]) => xs.reduce((n, x) => n + x.paid, 0);
+const leftOf = (i: Invoice) => Math.max(0, i.amount - i.paid);
+const leftSum = (xs: Invoice[]) => xs.reduce((n, x) => n + leftOf(x), 0);
+/** Moyens de paiement en ligne (NotchPay) et hors ligne. */
+const ONLINE = [
+  { v: "Orange Money", logo: "OM", cls: "bg-[#ff7900] text-white" },
+  { v: "MTN MoMo", logo: "MoMo", cls: "bg-[#ffcc00] text-nuit" },
+  { v: "Carte Visa / Mastercard", logo: "VISA", cls: "bg-[#1a1f71] text-white" },
+] as const;
+const MANUAL = ["Espèces", "Orange Money", "MTN MoMo", "Carte Visa / Mastercard", "Virement"];
 const ERR: [RegExp, string][] = [
   [/signups not allowed|user not found/i, "Aucun espace n'existe encore avec ces informations. Choisissez « Créer mon espace »."],
   [/rate limit|too many|security purposes/i, "Trop de demandes en peu de temps. Réessayez dans quelques minutes."],
@@ -339,6 +353,24 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   const [modal, setModal] = useState<Modal>(null);
   const [toastMsg, setToast] = useState<string | null>(null);
   const [openLead, setOpenLead] = useState<string | null>(null);
+  // Retour de la page de paiement NotchPay : message, puis ouverture du reçu.
+  const payBack = useRef(false);
+  useEffect(() => {
+    if (!data || payBack.current) return;
+    const q = new URLSearchParams(window.location.search);
+    const st = q.get("paiement");
+    if (!st) return;
+    payBack.current = true;
+    const recu = q.get("recu");
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    setView("factures");
+    if (st === "ok") {
+      setToast("Paiement confirmé. Merci ! Voici votre reçu.");
+      if (recu && data.invoices.some((i) => i.payments.some((p) => p.id === recu))) setModal({ k: "receipt", id: recu });
+    } else if (st === "echec") setToast("Le paiement n'a pas abouti. Aucun montant n'a été validé, vous pouvez réessayer.");
+    else setToast("Votre paiement est en cours de confirmation. Actualisez dans quelques instants.");
+    window.setTimeout(() => setToast(null), 6000);
+  }, [data]);
   // Hauteur animée du contenu : le cadre garde la taille du menu et ne grandit que si la rubrique est plus grande.
   const [bodyH, setBodyH] = useState<number | null>(null);
   // Même principe en largeur : largeur de base, élargie seulement si un tableau ne tient pas.
@@ -402,6 +434,17 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
       setLoadError(nice(e));
     }
   }, []);
+  // Notifications : cloche, compteurs du menu et son. Une nouvelle notification recharge aussi les données.
+  const notif = useNotifications(load);
+  const [refreshing, setRefreshing] = useState(false);
+  /** Bouton « Actualiser » : recharge les données et les notifications, avec un retour visible. */
+  async function refreshAll() {
+    if (refreshing) return;
+    setRefreshing(true);
+    await Promise.all([load(), notif.refresh().catch(() => undefined), new Promise((r) => setTimeout(r, 600))]);
+    setRefreshing(false);
+    toast("Votre espace est à jour");
+  }
 
   function toast(m: string) {
     setToast(m);
@@ -423,6 +466,9 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   function go(v: string) {
     setView(v);
     setModal(null);
+    // Ouvrir une rubrique marque ses notifications comme lues.
+    const sec = v.split(":")[0] === "projet" ? "projets" : v.split(":")[0];
+    if (notif.unread[sec]) notif.mark({ section: sec });
   }
 
   if (loadError) {
@@ -490,7 +536,15 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
         { v: "compte", icon: <UserIcon className={ic} />, label: "Mon compte" },
       ];
 
-  const invoiceBadge = (i: Invoice) => (i.status === "payee" ? <Badge tone="ok">Payée</Badge> : i.due < T ? <Badge tone="err">En retard</Badge> : <Badge tone="warn">À payer</Badge>);
+  // Le nombre affiché devant chaque rubrique = ses notifications non lues.
+  for (const it of nav) it.n = notif.unread[it.v] || 0;
+
+  const invoiceBadge = (i: Invoice) =>
+    leftOf(i) === 0 ? <Badge tone="ok">Payée</Badge>
+      : i.due < T ? <Badge tone="err">En retard</Badge>
+      : i.paid > 0 ? <Badge tone="info">Payée en partie</Badge>
+      : <Badge tone="warn">À payer</Badge>;
+  const pendingOf = (i: Invoice) => i.payments.filter((p) => p.status === "en_attente" && p.channel === "manuel");
 
   /* ----- Vues ----- */
   function clientDash() {
@@ -502,7 +556,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     const todos = [
       ...dels.map(({ p, d }) => <Todo key={d.id} tone="v" icon={<Eye className="h-5 w-5" />} title={`À valider : ${d.name}`} sub={`Déposé le ${fdate(d.created_at)}`} action={<button className={`btn-violet ${SM}`} onClick={() => go(`projet:${p.id}`)}>Voir</button>} />),
       ...qs.map((q) => <Todo key={q.id} tone="o" icon={<FileText className="h-5 w-5" />} title={`Devis ${q.number} à signer`} sub={q.lines.map((l) => l.name).join(", ")} action={<button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>} />),
-      ...inv.map((i) => <Todo key={i.id} tone="o" icon={<CreditCard className="h-5 w-5" />} title={i.label} sub={`${fcfa(i.amount)} · avant le ${fdate(i.due)}`} action={<button className={`btn-spark ${SM}`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>} />),
+      ...inv.map((i) => <Todo key={i.id} tone="o" icon={<CreditCard className="h-5 w-5" />} title={i.label} sub={`${i.paid > 0 ? `Reste ${fcfa(leftOf(i))}` : fcfa(i.amount)} · avant le ${fdate(i.due)}`} action={<button className={`btn-spark ${SM}`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>} />),
     ];
     const isNew = !data!.projects.length && !data!.quotes.length;
     return (
@@ -519,9 +573,9 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
         )}
         <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
           <Kpi accent label="Projet en cours" value={p ? `${Math.round((p.stage / (STAGES.length - 1)) * 100)} %` : "Aucun"} sub={p ? STAGES[p.stage] : "Démarre à la signature"} />
-          <Kpi label="À payer" value={fcfa(sumOf(inv))} sub={`${inv.length} facture${inv.length > 1 ? "s" : ""}`} />
+          <Kpi label="À payer" value={fcfa(leftSum(inv))} sub={`${inv.length} facture${inv.length > 1 ? "s" : ""}`} />
           <Kpi label="Devis à signer" value={qs.length} sub="Signature en ligne" />
-          <Kpi label="Déjà réglé" value={fcfa(sumOf(data!.invoices.filter((i) => i.status === "payee")))} />
+          <Kpi label="Déjà réglé" value={fcfa(paidOf(data!.invoices))} />
         </div>
         <div className="mt-5 grid gap-5 [&>*]:min-w-0 @5xl:grid-cols-[1.25fr_1fr]">
           <Card>
@@ -546,7 +600,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
 
   function teamDash() {
     const billed = sumOf(data!.invoices);
-    const cashed = sumOf(data!.invoices.filter((i) => i.status === "payee"));
+    const cashed = paidOf(data!.invoices);
     const late = data!.invoices.filter((i) => i.status === "a_payer" && i.due < T);
     const toPrepare = data!.quotes.filter((q) => q.status === "demande");
     const newLeads = data!.leads.filter((l) => l.status === "nouveau");
@@ -866,33 +920,60 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
 
   function invoicesView(clientId?: string) {
     const inv = data!.invoices.filter((i) => !clientId || i.client_id === clientId);
+    const toCheck = inv.flatMap(pendingOf);
     return (
       <>
         {!isTeam && (
           <div className="mb-5 grid gap-3 @2xl:grid-cols-3">
-            <Kpi label="Reste à payer" value={fcfa(sumOf(inv.filter((i) => i.status === "a_payer")))} />
-            <Kpi label="Déjà réglé" value={fcfa(sumOf(inv.filter((i) => i.status === "payee")))} />
-            <Kpi label="Moyens de paiement" value={<span className="text-base">Orange Money, MTN MoMo, virement</span>} />
+            <Kpi accent label="Reste à payer" value={fcfa(leftSum(inv))} />
+            <Kpi label="Déjà réglé" value={fcfa(paidOf(inv))} />
+            <Kpi label="Payez comme vous voulez" value={<span className="flex flex-wrap gap-1.5 pt-1">{ONLINE.map((o) => <span key={o.v} className={`rounded-md px-2 py-1 font-display text-[11px] font-extrabold ${o.cls}`}>{o.logo}</span>)}<span className="rounded-md bg-lavande px-2 py-1 font-display text-[11px] font-extrabold text-violet">Espèces</span></span>} />
+          </div>
+        )}
+        {isTeam && toCheck.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-spark/15 px-4 py-3 text-sm">
+            <span className="flex-1"><b>{toCheck.length} paiement{toCheck.length > 1 ? "s" : ""} à vérifier</b> : signalé{toCheck.length > 1 ? "s" : ""} par le client, à confirmer à réception de l&apos;argent.</span>
           </div>
         )}
         {isTeam && !clientId && <button className={`btn-violet mb-4 ${SM}`} onClick={() => setModal({ k: "invoice" })}><Plus className="h-4 w-4" /> Nouvelle facture</button>}
-        <Table head={isTeam ? ["Facture", "Client", "Libellé", "Échéance", "Montant", "Statut", ""] : ["Facture", "Libellé", "Émise le", "Échéance", "Montant", "Statut", ""]} empty={!inv.length}>
-          {inv.map((i) => (
-            <tr key={i.id}>
-              <td className="whitespace-nowrap font-mono text-[13px]">{i.number}</td>
-              {isTeam && <td>{label(i.client_id)}</td>}
-              <td>{i.label}</td>
-              {!isTeam && <td className="whitespace-nowrap">{fdate(i.created_at)}</td>}
-              <td className="whitespace-nowrap">{fdate(i.due)}</td>
-              <td className="whitespace-nowrap text-right"><b>{fcfa(i.amount)}</b></td>
-              <td>{invoiceBadge(i)}{i.method && <div className="text-xs text-nuit/50">{i.method}</div>}</td>
-              <td className="whitespace-nowrap text-right">
-                {i.status === "payee" ? <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "receipt", id: i.id })}>Reçu</button>
-                  : isTeam ? <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "markpaid", id: i.id })}>Encaisser</button>
-                  : <button className={`btn-spark ${SM}`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>}
-              </td>
-            </tr>
-          ))}
+        <Table head={isTeam ? ["Facture", "Client", "Montant", "Réglé", "Statut", ""] : ["Facture", "Montant", "Réglé", "Statut", ""]} empty={!inv.length}>
+          {inv.map((i) => {
+            const left = leftOf(i);
+            const pct = i.amount ? Math.min(100, Math.round((i.paid / i.amount) * 100)) : 100;
+            const pend = pendingOf(i);
+            const ok = i.payments.filter((p) => p.status === "verifie");
+            return (
+              <tr key={i.id}>
+                <td className="min-w-[180px]">
+                  <b className="block font-mono text-[13px] text-nuit">{i.number}</b>
+                  <span className="block text-[13px] text-nuit/70">{i.label}</span>
+                  <span className="text-xs text-nuit/45">À payer avant le {fdate(i.due)}</span>
+                </td>
+                {isTeam && <td className="max-w-[160px] truncate">{label(i.client_id)}</td>}
+                <td className="whitespace-nowrap text-right"><b className="font-display">{fcfa(i.amount)}</b></td>
+                <td className="min-w-[150px]">
+                  <div className="h-2 overflow-hidden rounded-full bg-lavande"><div className={`h-full rounded-full ${left === 0 ? "bg-emerald-500" : "bg-violet"}`} style={{ width: `${pct}%` }} /></div>
+                  <div className="mt-1 text-xs text-nuit/60">{fcfa(i.paid)} payé{left > 0 && <> · <b className="text-nuit">reste {fcfa(left)}</b></>}</div>
+                </td>
+                <td>
+                  {invoiceBadge(i)}
+                  {pend.length > 0 && <div className="mt-1 text-xs font-semibold text-[#8a5300]">{pend.length} paiement{pend.length > 1 ? "s" : ""} en vérification</div>}
+                </td>
+                <td>
+                  <div className="flex items-center justify-end gap-2">
+                    {(ok.length > 0 || pend.length > 0) && (
+                      <button className={`btn-ghost ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "payments", id: i.id })}>
+                        <Receipt className="h-4 w-4" /> {isTeam && pend.length ? "Vérifier" : ok.length > 1 ? `Reçus (${ok.length})` : "Reçu"}
+                      </button>
+                    )}
+                    {left > 0 && (isTeam
+                      ? <button className={`btn-violet ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "markpaid", id: i.id })}>Encaisser</button>
+                      : <button className={`btn-spark ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>)}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </Table>
       </>
     );
@@ -1054,7 +1135,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     const since = (c: Profile) => (inTrash ? `Supprimé le ${fdate(c.deleted_at!)}` : `Depuis le ${fdate(c.created_at)}`);
     const stats = (c: Profile) => {
       const inv = data!.invoices.filter((i) => i.client_id === c.id);
-      return { projects: data!.projects.filter((p) => p.client_id === c.id).length, billed: sumOf(inv), due: sumOf(inv.filter((i) => i.status === "a_payer")) };
+      return { projects: data!.projects.filter((p) => p.client_id === c.id).length, billed: sumOf(inv), due: leftSum(inv) };
     };
     const avatar = (c: Profile) => (
       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-[11px] font-extrabold ${inTrash ? "bg-nuit/10 text-nuit/50" : "bg-spark text-nuit"}`}>{initials(c.company || c.full_name || c.email || "?")}</span>
@@ -1291,35 +1372,48 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     if (m.k === "howpay") {
       const i = data!.invoices.find((x) => x.id === m.id);
       if (!i) return null;
-      const msg = `Bonjour Euliorix, je viens de payer la facture ${i.number} (${fcfa(i.amount)}).`;
+      return <PayDialog inv={i} online={data!.online} onClose={close} busy={busy} onDeclare={(d) => run(() => act("payment.declare", { invoice: i.id, ...d }), "Merci ! Nous vérifions votre paiement, puis votre reçu apparaît ici.").then(close)} />;
+    }
+    if (m.k === "payments") {
+      const i = data!.invoices.find((x) => x.id === m.id);
+      if (!i) return null;
+      const list = i.payments.filter((p) => p.status !== "refuse" && !(p.channel === "notchpay" && p.status === "en_attente"));
       return (
-        <Dialog title="Payer la facture" onClose={close}>
-          <div className="mb-4 flex items-center justify-between gap-4 rounded-xl bg-lavande p-4">
-            <span className="text-sm">{i.label}<span className="block font-mono text-xs text-nuit/50">{i.number}</span></span>
-            <b className="whitespace-nowrap font-display text-xl">{fcfa(i.amount)}</b>
-          </div>
-          <ol className="space-y-3 text-[15px]">
-            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet text-xs font-bold text-white">1</span><span>Envoyez <b>{fcfa(i.amount)}</b> par Orange Money ou MTN MoMo au <b className="whitespace-nowrap">{site.phone}</b> (Euliorix).</span></li>
-            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet text-xs font-bold text-white">2</span><span>Indiquez la référence <b className="font-mono">{i.number}</b> si on vous la demande.</span></li>
-            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet text-xs font-bold text-white">3</span><span>Prévenez-nous : la facture passe en « Payée » dès que nous avons vu le paiement, et votre reçu apparaît ici.</span></li>
-          </ol>
-          <a href={whatsappUrl(msg)} target="_blank" rel="noopener noreferrer" className="btn-spark mt-5 w-full"><WhatsAppIcon className="h-4 w-4" /> J&apos;ai payé, prévenir l&apos;équipe</a>
-          <p className="mt-3 text-center text-[13px] text-nuit/55">Virement ou espèces : écrivez-nous, nous vous donnons les détails.</p>
+        <Dialog title={`Paiements · ${i.number}`} onClose={close}>
+          <InvoiceSummary inv={i} />
+          <ul className="mt-4 space-y-2">
+            {list.length ? list.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl p-3 ring-1 ring-violet-100">
+                <span className="min-w-0 flex-1">
+                  <b className="block font-display text-[15px]">{fcfa(p.amount)}</b>
+                  <span className="text-xs text-nuit/55">{p.method} · {fdate(p.verified_at || p.created_at)}{p.note ? ` · ${p.note}` : ""}</span>
+                </span>
+                {p.status === "verifie" ? (
+                  <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "receipt", id: p.id })}><Receipt className="h-4 w-4" /> Reçu {p.number}</button>
+                ) : isTeam ? (
+                  <span className="flex gap-2">
+                    <button disabled={busy} className={`btn-ghost ${SM}`} onClick={() => run(() => act("payment.reject", { id: p.id }), "Paiement refusé")}>Refuser</button>
+                    <button disabled={busy} className={`btn-violet ${SM}`} onClick={() => run(() => act("payment.verify", { id: p.id }), "Paiement vérifié, le reçu est disponible")}><Check className="h-4 w-4" /> Argent reçu</button>
+                  </span>
+                ) : <Badge tone="warn">En vérification</Badge>}
+              </li>
+            )) : <Empty>Aucun paiement pour le moment.</Empty>}
+          </ul>
         </Dialog>
       );
     }
     if (m.k === "receipt") {
-      const i = data!.invoices.find((x) => x.id === m.id);
-      if (!i) return null;
-      const rows: [string, string][] = [["Client", label(i.client_id)], ["Objet", i.label], ["Payé le", fdate(i.paid_at || i.created_at)], ["Moyen", i.method || ""], ["Montant", fcfa(i.amount)]];
+      const p = data!.invoices.flatMap((x) => x.payments).find((x) => x.id === m.id);
+      const i = p && data!.invoices.find((x) => x.id === p.invoice_id);
+      if (!p || !i) return null;
+      const client = data!.profiles.find((x) => x.id === i.client_id);
       return (
         <Dialog title="Reçu de paiement" onClose={close}>
-          <div className="rounded-xl p-5 ring-1 ring-violet-100">
-            <div className="mb-3 flex items-center justify-between"><b className="font-display text-violet">Euliorix</b><Badge tone="ok">Payé</Badge></div>
-            <p className="mb-3 font-mono text-xs text-nuit/50">Reçu · {i.number}</p>
-            {rows.map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-violet-100/70 py-2 text-sm"><span className="text-nuit/55">{k}</span><b className="text-right">{v}</b></div>)}
+          <ReceiptDoc p={p} inv={i} client={client} who={label(i.client_id)} />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button className={`btn-violet ${SM}`} onClick={() => window.print()}><Printer className="h-4 w-4" /> Imprimer ou enregistrer en PDF</button>
+            {!isTeam && leftOf(i) > 0 && <button className={`btn-spark ${SM}`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer le solde</button>}
           </div>
-          <button className={`btn-ghost mt-4 ${SM}`} onClick={() => window.print()}><Printer className="h-4 w-4" /> Imprimer</button>
         </Dialog>
       );
     }
@@ -1328,16 +1422,20 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
       if (!i) return null;
       return (
         <Dialog title={`Encaisser ${i.number}`} onClose={close}>
-          <p className="mb-4 text-[15px]">{label(i.client_id)} · {i.label} · <b>{fcfa(i.amount)}</b></p>
-          <form onSubmit={(e) => {
+          <InvoiceSummary inv={i} who={label(i.client_id)} />
+          <form className="mt-4" onSubmit={(e) => {
             e.preventDefault();
-            const method = String(new FormData(e.currentTarget).get("method"));
-            run(() => act("invoice.pay", { id: i.id, method }),"Paiement enregistré").then(close);
+            const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+            run(() => act("payment.record", { invoice: i.id, amount: Number(d.amount), method: d.method, note: d.note }), "Paiement enregistré, le reçu est disponible").then(close);
           }}>
-            <label className="block text-sm font-semibold">Payé par
-              <select name="method" className="field mt-1.5">{["Orange Money", "MTN MoMo", "Virement", "Espèces", "Carte"].map((x) => <option key={x}>{x}</option>)}</select>
+            <AmountPicker left={leftOf(i)} />
+            <label className="mt-4 block text-sm font-semibold">Payé par
+              <select name="method" className="field mt-1.5">{MANUAL.map((x) => <option key={x}>{x}</option>)}</select>
             </label>
-            <button disabled={busy} className="btn-violet mt-4 w-full">Marquer comme payée</button>
+            <label className="mt-3 block text-sm font-semibold">Remarque <span className="font-normal text-nuit/45">(facultatif)</span>
+              <input name="note" maxLength={300} placeholder="Par exemple : référence de la transaction" className="field mt-1.5" />
+            </label>
+            <button disabled={busy} className="btn-violet mt-5 w-full">Enregistrer le paiement</button>
           </form>
         </Dialog>
       );
@@ -1520,7 +1618,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
                 <button key={it.v} onClick={() => go(it.v)} aria-current={on ? "page" : undefined}
                   className={`flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium leading-tight transition-colors [&_svg]:shrink-0 lg:whitespace-nowrap ${on ? "bg-spark/15 text-white [&_svg]:text-spark" : "text-white/70 hover:bg-white/5 hover:text-white"}`}>
                   {it.icon} {it.label}
-                  {!!it.n && <span className="ml-auto rounded-full bg-spark px-1.5 font-mono text-[11px] font-bold text-nuit">{it.n}</span>}
+                  {!!it.n && <span className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-spark px-1.5 font-display text-[11px] font-bold text-nuit">{it.n > 99 ? "99+" : it.n}</span>}
                 </button>
               );
             })}
@@ -1560,7 +1658,8 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
               <button onClick={() => go("projets")} aria-label="Retour aux projets" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 hover:bg-lavande"><ArrowLeft className="h-4 w-4" /></button>
             )}
             <h2 className="flex-1 text-xl font-bold sm:text-2xl">{titles[section] || ""}</h2>
-            <button onClick={load} aria-label="Actualiser" title="Actualiser" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 hover:bg-lavande"><RefreshCw className="h-4 w-4" /></button>
+            <NotificationBell n={notif} onOpen={go} />
+            <button onClick={refreshAll} disabled={refreshing} aria-busy={refreshing} aria-label="Actualiser" title="Actualiser" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 transition-colors hover:bg-lavande hover:text-violet disabled:cursor-wait"><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-violet" : ""}`} /></button>
           </div>
           <div key={view} className="es-view">{content}</div>
         </div>
@@ -1569,6 +1668,263 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
       {modal && modalLayer(modal)}
       {toastMsg && <div role="status" className="es-toast fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-xl bg-nuit px-5 py-3 text-sm text-white shadow-2xl">{toastMsg}</div>}
     </div>
+  );
+}
+
+/* ---------- Reçu de paiement ---------- */
+
+/** Écrit un nombre entier en toutes lettres (français), comme sur les reçus officiels. */
+function enLettres(n: number): string {
+  const U = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"];
+  const D = ["", "", "vingt", "trente", "quarante", "cinquante", "soixante"];
+  const moins100 = (x: number): string => {
+    if (x < 20) return U[x];
+    if (x < 70) return D[Math.floor(x / 10)] + (x % 10 === 1 ? " et un" : x % 10 ? "-" + U[x % 10] : "");
+    if (x < 80) return "soixante" + (x === 71 ? " et onze" : "-" + U[x - 60]);
+    return "quatre-vingt" + (x === 80 ? "s" : "-" + U[x - 80]);
+  };
+  const moins1000 = (x: number): string => {
+    const c = Math.floor(x / 100), r = x % 100;
+    const cent = c === 0 ? "" : c === 1 ? "cent" : U[c] + " cent" + (r === 0 ? "s" : "");
+    return [cent, r ? moins100(r) : ""].filter(Boolean).join(" ");
+  };
+  n = Math.floor(Math.abs(n));
+  if (n === 0) return "zéro";
+  const parts: string[] = [];
+  const mds = Math.floor(n / 1e9), mns = Math.floor((n % 1e9) / 1e6), ms = Math.floor((n % 1e6) / 1000), r = n % 1000;
+  if (mds) parts.push(moins1000(mds) + (mds > 1 ? " milliards" : " milliard"));
+  if (mns) parts.push(moins1000(mns) + (mns > 1 ? " millions" : " million"));
+  if (ms) parts.push(ms === 1 ? "mille" : moins1000(ms).replace(/(cent|vingt)s$/, "$1") + " mille");
+  if (r) parts.push(moins1000(r));
+  return parts.join(" ");
+}
+
+const methodTag = (m: string) => ONLINE.find((o) => o.v === m) ?? { v: m, logo: m === "Espèces" ? "CASH" : m === "Virement" ? "VIR" : m.slice(0, 4).toUpperCase(), cls: "bg-lavande text-violet" };
+
+/** Le reçu lui-même : document soigné, imprimable, aux couleurs d'Euliorix. */
+export function ReceiptDoc({ p, inv, client, who }: { p: Payment; inv: Invoice; client?: Profile; who: string }) {
+  // Total payé jusqu'à ce reçu inclus, et solde restant après lui.
+  const upTo = inv.payments.filter((x) => x.status === "verifie" && (x.verified_at || "") <= (p.verified_at || "")).reduce((n, x) => n + x.amount, 0);
+  const left = Math.max(0, inv.amount - upTo);
+  const pct = inv.amount ? Math.min(100, Math.round((upTo / inv.amount) * 100)) : 100;
+  const when = new Date(p.verified_at || p.created_at);
+  const tag = methodTag(p.method);
+  const ref = p.reference || p.note;
+  const words = enLettres(p.amount);
+  return (
+    <article className="receipt relative overflow-hidden rounded-2xl bg-white shadow-xl shadow-violet/10 ring-1 ring-violet-100">
+      {/* En-tête violet au motif Euliorix */}
+      <header className="relative overflow-hidden bg-violet px-5 pb-5 pt-5 text-white" style={{ backgroundImage: "url(/motif.svg)", backgroundSize: "88px" }}>
+        <span aria-hidden className="absolute -right-10 -top-12 h-40 w-40 rounded-full bg-spark/25 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <span className="rounded-xl bg-white px-3 py-2 shadow-lg shadow-black/10">
+            <img src="/logo-euliorix-site.png" alt="Euliorix" width={1729} height={418} className="h-6 w-auto" />
+          </span>
+          <span className="text-right">
+            <span className="block text-[10.5px] font-bold uppercase tracking-[.18em] text-white/60">Reçu de paiement</span>
+            <span className="mt-0.5 block font-display text-lg font-extrabold">{p.number}</span>
+            <span className="block text-[12px] text-white/65">{fdate(when.toISOString())} · {when.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
+          </span>
+        </div>
+      </header>
+
+      {/* Montant */}
+      <section className="relative px-5 pb-4 pt-7 text-center">
+        <span aria-hidden className={`absolute -top-3.5 right-5 z-10 rotate-[-8deg] rounded-lg border-[3px] bg-white px-2.5 py-1 font-display text-[11px] shadow-sm font-extrabold uppercase tracking-wider opacity-80 ${left === 0 ? "border-emerald-600 text-emerald-600" : "border-spark text-[#c77700]"}`}>
+          {left === 0 ? "Solde réglé" : "Acompte reçu"}
+        </span>
+        <p className="text-[11px] font-bold uppercase tracking-[.16em] text-nuit/45">Montant reçu</p>
+        <p className="mt-1 font-display text-4xl font-extrabold tracking-tight text-violet">{fcfa(p.amount)}</p>
+        <p className="mx-auto mt-1.5 max-w-xs text-[12.5px] italic leading-snug text-nuit/55">Soit {words} francs CFA</p>
+        <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+          <Check className="h-3.5 w-3.5" strokeWidth={3} /> Paiement vérifié
+        </span>
+      </section>
+
+      {/* De / À */}
+      <section className="mx-5 grid grid-cols-2 gap-3 border-t border-dashed border-violet-200 pt-4 text-[12.5px]">
+        <div>
+          <p className="text-[10.5px] font-bold uppercase tracking-wider text-nuit/40">Reçu de</p>
+          <p className="mt-1 font-semibold text-nuit">{who}</p>
+          {client?.company && client.full_name && client.company !== who && <p className="text-nuit/60">{client.full_name}</p>}
+          {client?.phone && <p className="text-nuit/60">{client.phone}</p>}
+          {client?.email && <p className="break-all text-nuit/60">{client.email}</p>}
+        </div>
+        <div className="text-right">
+          <p className="text-[10.5px] font-bold uppercase tracking-wider text-nuit/40">Émis par</p>
+          <p className="mt-1 font-semibold text-nuit">Euliorix</p>
+          <p className="text-nuit/60">{site.phone}</p>
+          <p className="break-all text-nuit/60">{site.email}</p>
+          <p className="text-nuit/60">euliorix.com</p>
+        </div>
+      </section>
+
+      {/* Détails */}
+      <section className="mx-5 mt-4 overflow-hidden rounded-xl ring-1 ring-violet-100">
+        {([
+          ["Facture", <span key="f"><b>{inv.number}</b><span className="block text-[12px] font-normal text-nuit/55">{inv.label}</span></span>],
+          ["Payé par", <span key="m" className="inline-flex items-center gap-2"><span className={`rounded-md px-1.5 py-0.5 font-display text-[10px] font-extrabold ${tag.cls}`}>{tag.logo}</span><b>{p.method}</b></span>],
+          ...(ref ? [["Référence", <b key="r" className="break-all">{ref}</b>] as const] : []),
+        ] as const).map(([k, v], n) => (
+          <div key={k} className={`flex items-start justify-between gap-4 px-4 py-2.5 text-[13px] ${n % 2 ? "bg-lavande/40" : ""}`}>
+            <span className="shrink-0 text-nuit/55">{k}</span>
+            <span className="text-right">{v}</span>
+          </div>
+        ))}
+      </section>
+
+      {/* Où en est la facture */}
+      <section className="mx-5 mt-4 rounded-xl bg-lavande/60 p-4">
+        <div className="mb-1.5 flex justify-between text-[12px] font-semibold"><span className="text-nuit/60">Facture réglée à</span><span className="text-violet">{pct} %</span></div>
+        <div className="h-2.5 overflow-hidden rounded-full bg-white ring-1 ring-violet-100">
+          <div className={`h-full rounded-full ${left === 0 ? "bg-emerald-500" : "bg-gradient-to-r from-violet to-spark"}`} style={{ width: `${pct}%` }} />
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <span className="rounded-lg bg-white p-2"><span className="block text-[10.5px] text-nuit/50">Montant facture</span><b className="text-[13px]">{fcfa(inv.amount)}</b></span>
+          <span className="rounded-lg bg-white p-2"><span className="block text-[10.5px] text-nuit/50">Total payé</span><b className="text-[13px] text-emerald-700">{fcfa(upTo)}</b></span>
+          <span className={`rounded-lg p-2 ${left === 0 ? "bg-emerald-600 text-white" : "bg-nuit text-white"}`}><span className="block text-[10.5px] text-white/65">Solde restant</span><b className="text-[13px]">{left === 0 ? "0 FCFA" : fcfa(left)}</b></span>
+        </div>
+        {left === 0 && <p className="mt-3 text-center text-[12.5px] font-semibold text-emerald-700">Facture entièrement réglée. Merci !</p>}
+      </section>
+
+      {/* Bas de ticket découpé */}
+      <div aria-hidden className="relative mt-5 h-5">
+        <span className="absolute -left-2.5 top-0 h-5 w-5 rounded-full bg-white ring-1 ring-violet-100" />
+        <span className="absolute -right-2.5 top-0 h-5 w-5 rounded-full bg-white ring-1 ring-violet-100" />
+        <span className="absolute inset-x-4 top-1/2 border-t-2 border-dashed border-violet-100" />
+      </div>
+      <footer className="px-5 pb-5 pt-2 text-center">
+        <p className="font-display text-[15px] font-bold text-violet">Merci pour votre confiance ✦</p>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-nuit/50">
+          Reçu {p.number} émis automatiquement par votre espace client Euliorix,<br className="hidden sm:inline" /> après vérification du paiement. À conserver.
+        </p>
+      </footer>
+    </article>
+  );
+}
+
+/** Rappel de la facture : montant, déjà payé, reste. */
+function InvoiceSummary({ inv, who }: { inv: Invoice; who?: string }) {
+  const left = leftOf(inv);
+  return (
+    <div className="rounded-xl bg-lavande p-4">
+      <p className="text-sm">{who && <b>{who} · </b>}{inv.label}<span className="block text-[13px] font-medium text-nuit/55">{inv.number}</span></p>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <span className="rounded-lg bg-white p-2"><span className="block text-[11px] text-nuit/50">Facture</span><b className="text-[13px]">{fcfa(inv.amount)}</b></span>
+        <span className="rounded-lg bg-white p-2"><span className="block text-[11px] text-nuit/50">Déjà payé</span><b className="text-[13px] text-emerald-700">{fcfa(inv.paid)}</b></span>
+        <span className="rounded-lg bg-white p-2"><span className="block text-[11px] text-nuit/50">Reste</span><b className="text-[13px] text-[#8a5300]">{fcfa(left)}</b></span>
+      </div>
+    </div>
+  );
+}
+
+/** Choix du montant : tout le reste, la moitié, ou un autre montant. */
+function AmountPicker({ left, value, onChange }: { left: number; value?: number; onChange?: (n: number) => void }) {
+  const half = Math.ceil(left / 2 / 100) * 100;
+  const [mode, setMode] = useState<"tout" | "moitie" | "autre">("tout");
+  const [other, setOther] = useState("");
+  const amount = mode === "tout" ? left : mode === "moitie" ? half : Number(other.replace(/\D/g, "")) || 0;
+  useEffect(() => { onChange?.(amount); }, [amount, onChange]);
+  const opts: { v: typeof mode; l: string; sub: string }[] = [
+    { v: "tout", l: "Tout le reste", sub: fcfa(left) },
+    ...(left >= 200 ? [{ v: "moitie" as const, l: "La moitié", sub: fcfa(half) }] : []),
+    { v: "autre", l: "Un autre montant", sub: "à saisir" },
+  ];
+  return (
+    <div>
+      <p className="text-sm font-semibold">Combien voulez-vous payer maintenant ?</p>
+      <div className={`mt-2 grid gap-2 ${opts.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+        {opts.map((o) => (
+          <button key={o.v} type="button" onClick={() => setMode(o.v)}
+            className={`rounded-xl border-2 p-3 text-left transition-colors ${mode === o.v ? "border-violet bg-lavande/50" : "border-violet-100 hover:border-violet-300"}`}>
+            <span className={`block text-[13px] font-semibold ${mode === o.v ? "text-violet" : "text-nuit"}`}>{o.l}</span>
+            <span className="block text-xs text-nuit/55">{o.sub}</span>
+          </button>
+        ))}
+      </div>
+      {mode === "autre" && (
+        <label className="mt-3 block text-sm font-semibold">Montant en FCFA
+          <input autoFocus inputMode="numeric" value={other} onChange={(e) => setOther(e.target.value)} placeholder={`Entre 100 et ${left}`} className="field mt-1.5 !text-lg" />
+        </label>
+      )}
+      <input type="hidden" name="amount" value={amount} />
+      {mode === "autre" && amount > left && <p className="mt-1.5 text-[13px] font-medium text-red-700">Ce montant dépasse le reste à payer ({fcfa(left)}).</p>}
+    </div>
+  );
+}
+
+/** Fenêtre « Payer la facture » : en ligne (NotchPay) ou, déjà payé autrement, le signaler. */
+function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; online: boolean; onClose: () => void; busy: boolean; onDeclare: (d: { amount: number; method: string; note: string }) => void }) {
+  const left = leftOf(inv);
+  const [amount, setAmount] = useState(left);
+  const [method, setMethod] = useState<string>(ONLINE[0].v);
+  const [tab, setTab] = useState<"ligne" | "deja">(online ? "ligne" : "deja");
+  const [err, setErr] = useState("");
+  const [going, setGoing] = useState(false);
+  const bad = amount < 100 || amount > left;
+
+  async function payOnline() {
+    setErr("");
+    setGoing(true);
+    const r = await post("/api/paiement", { invoice: inv.id, amount, method });
+    if (r.error || typeof r.url !== "string") {
+      setErr(String(r.error || "Le paiement n'a pas pu démarrer."));
+      setGoing(false);
+      return;
+    }
+    window.location.href = r.url; // page de paiement sécurisée NotchPay
+  }
+
+  return (
+    <Dialog title="Payer la facture" onClose={onClose}>
+      <InvoiceSummary inv={inv} />
+      <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-lavande p-1">
+        {([["ligne", "Payer maintenant"], ["deja", "J'ai déjà payé"]] as const).map(([v, l]) => (
+          <button key={v} type="button" onClick={() => setTab(v)} className={`rounded-lg py-2 text-sm font-semibold transition-colors ${tab === v ? "bg-white text-violet shadow-sm" : "text-nuit/60 hover:text-violet"}`}>{l}</button>
+        ))}
+      </div>
+
+      {tab === "ligne" ? (
+        <div className="mt-4">
+          <AmountPicker left={left} onChange={setAmount} />
+          <p className="mt-4 text-sm font-semibold">Avec quoi voulez-vous payer ?</p>
+          <div className="mt-2 grid gap-2">
+            {ONLINE.map((o) => (
+              <button key={o.v} type="button" onClick={() => setMethod(o.v)}
+                className={`flex items-center gap-3 rounded-xl border-2 p-3 text-left transition-colors ${method === o.v ? "border-violet bg-lavande/50" : "border-violet-100 hover:border-violet-300"}`}>
+                <span className={`flex h-9 w-14 shrink-0 items-center justify-center rounded-lg font-display text-[11px] font-extrabold ${o.cls}`}>{o.logo}</span>
+                <span className={`flex-1 text-[15px] ${method === o.v ? "font-semibold text-violet" : ""}`}>{o.v}</span>
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${method === o.v ? "border-violet bg-violet text-white" : "border-violet-200"}`}>{method === o.v && <Check className="h-3 w-3" strokeWidth={3.5} />}</span>
+              </button>
+            ))}
+          </div>
+          {!online && <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">Le paiement en ligne sera bientôt disponible. En attendant, payez par transfert puis utilisez « J&apos;ai déjà payé ».</p>}
+          {err && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{err}</p>}
+          <button type="button" disabled={!online || bad || going} onClick={payOnline} className="btn-spark mt-5 w-full !py-3.5 text-base disabled:opacity-50">
+            {going ? "Ouverture de la page de paiement…" : <>Payer {fcfa(amount)}</>}
+          </button>
+          <p className="mt-2 text-center text-xs text-nuit/50">Paiement sécurisé par NotchPay. Votre reçu apparaît ici dès que le paiement est confirmé.</p>
+        </div>
+      ) : (
+        <form className="mt-4" onSubmit={(e) => {
+          e.preventDefault();
+          const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+          onDeclare({ amount: Number(d.amount), method: d.method, note: d.note });
+        }}>
+          <p className="mb-3 rounded-xl bg-lavande/60 px-4 py-3 text-[13px] text-nuit/75">
+            Vous avez envoyé l&apos;argent par transfert Orange Money ou MTN MoMo au <b className="whitespace-nowrap">{site.phone}</b>, ou payé en espèces ? Indiquez-le ici : nous vérifions, puis votre reçu apparaît dans votre espace.
+          </p>
+          <AmountPicker left={left} />
+          <label className="mt-4 block text-sm font-semibold">Comment avez-vous payé ?
+            <select name="method" className="field mt-1.5">{["Orange Money", "MTN MoMo", "Espèces", "Virement"].map((x) => <option key={x}>{x}</option>)}</select>
+          </label>
+          <label className="mt-3 block text-sm font-semibold">Référence du transfert <span className="font-normal text-nuit/45">(facultatif)</span>
+            <input name="note" maxLength={300} placeholder="Le code reçu par SMS après le transfert" className="field mt-1.5" />
+          </label>
+          <button disabled={busy} className="btn-violet mt-5 w-full !py-3.5 text-base">Signaler mon paiement</button>
+        </form>
+      )}
+    </Dialog>
   );
 }
 
@@ -1669,7 +2025,7 @@ function QuoteDoc({ q, client }: { q: Quote; client?: Profile }) {
   return (
     <div className="rounded-xl p-5 text-sm ring-1 ring-violet-100">
       <div className="mb-4 flex justify-between gap-4">
-        <div><b className="font-display text-violet">Euliorix</b><div className="font-mono text-xs text-nuit/50">Devis {q.number} · {fdate(q.created_at)}</div></div>
+        <div><b className="font-display text-violet">Euliorix</b><div className="mt-0.5 text-[13px] font-medium text-nuit/55">Devis {q.number} · {fdate(q.created_at)}</div></div>
         {client && <div className="text-right"><b>{client.company || client.full_name}</b><div className="text-nuit/55">{client.full_name}</div></div>}
       </div>
       {q.lines.map((l, k) => (

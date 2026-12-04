@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import type { InValue } from "@libsql/client";
 import { currentUser, type Profile } from "@/lib/auth";
+import { afterAction } from "@/lib/notify";
 import { STAGES } from "@/lib/platform";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
+import { MANUAL_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, notchpayEnabled, recheckPending } from "@/lib/payments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,8 +22,10 @@ export async function GET() {
   const team = me.role === "equipe";
   const mine = team ? "" : " where client_id = ?";
   const a: InValue[] = team ? [] : [me.id];
+  // Paiements en ligne restés en attente (client parti avant le retour) : on redemande leur état à NotchPay.
+  await recheckPending(team ? undefined : me.id).catch(() => undefined);
 
-  const [profiles, projects, events, deliverables, quotes, invoices, tickets, messages, leads] = await Promise.all([
+  const [profiles, projects, events, deliverables, quotes, invoices, tickets, messages, leads, payments] = await Promise.all([
     team ? all<Profile>("select * from profiles order by created_at desc") : all<Profile>("select * from profiles where id = ?", [me.id]),
     all<Record<string, unknown>>(`select * from projects${mine} order by created_at desc`, a),
     all<Record<string, unknown>>(`select e.* from project_events e join projects p on p.id = e.project_id${team ? "" : " where p.client_id = ?"} order by e.created_at`, a),
@@ -31,6 +35,7 @@ export async function GET() {
     all<Record<string, unknown>>(`select * from tickets${mine} order by created_at desc`, a),
     all<Record<string, unknown>>(`select m.* from messages m join tickets t on t.id = m.ticket_id${team ? "" : " where t.client_id = ?"} order by m.created_at`, a),
     team ? all<Record<string, unknown>>("select * from leads order by created_at desc") : Promise.resolve([]),
+    all<Record<string, unknown>>(`select * from payments${mine} order by created_at`, a),
   ]);
 
   return NextResponse.json({
@@ -43,7 +48,14 @@ export async function GET() {
         deliverables: deliverables.filter((d) => d.project_id === p.id),
       })),
       quotes: quotes.map((q) => ({ ...q, lines: JSON.parse(String(q.lines || "[]")) })),
-      invoices,
+      invoices: invoices.map((i) => {
+        const mine = payments.filter((p) => p.invoice_id === i.id);
+        const ok = mine.filter((p) => p.status === "verifie");
+        // Anciennes factures marquées « payée » sans paiement détaillé : on les considère réglées.
+        const paid = ok.length ? ok.reduce((n, p) => n + Number(p.amount), 0) : i.status === "payee" ? Number(i.amount) : 0;
+        return { ...i, paid, payments: mine };
+      }),
+      online: notchpayEnabled(),
       tickets: tickets.map((t) => ({ ...t, messages: messages.filter((m) => m.ticket_id === t.id).map((m) => ({ ...m, from_team: bool(m.from_team) })) })),
       leads,
     },
@@ -61,9 +73,10 @@ export async function POST(req: Request) {
     const handler = b.action ? ACTIONS[b.action] : undefined;
     if (!handler) throw new Refus("Action inconnue");
     const result = await handler(me, b);
+    await afterAction(b.action!, me, b); // notifications (une erreur ici ne bloque jamais l'action)
     return NextResponse.json({ ok: true, ...(result ?? {}) });
   } catch (e) {
-    if (e instanceof Refus) return NextResponse.json({ error: e.message }, { status: 400 });
+    if (e instanceof Refus || e instanceof PayError) return NextResponse.json({ error: e.message }, { status: 400 });
     console.error("[espace]", e);
     return NextResponse.json({ error: "Une erreur est survenue. Réessayez dans un instant." }, { status: 500 });
   }
@@ -228,6 +241,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
       q(`delete from tickets where client_id in (${m})`),
       q(`delete from deliverables where project_id in (select id from projects where client_id in (${m}))`),
       q(`delete from project_events where project_id in (select id from projects where client_id in (${m}))`),
+      q(`delete from payments where client_id in (${m})`),
       q(`delete from invoices where client_id in (${m})`),
       q(`delete from quotes where client_id in (${m})`),
       q(`delete from projects where client_id in (${m})`),
@@ -306,8 +320,34 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     if (!(await one("select id from profiles where id = ?", [String(b.client)]))) throw new Refus("Client introuvable");
     await run("insert into invoices(id, number, client_id, label, amount, due, created_at) values (?,?,?,?,?,?,?)", [uid(), await nextNumber("FAC"), String(b.client), label, amount, due, now()]);
   },
-  async "invoice.pay"(me, b) {
+
+  /* ----- Paiements ----- */
+  // L'équipe enregistre un paiement reçu (espèces, transfert…) : il est vérifié tout de suite.
+  async "payment.record"(me, b) {
     needTeam(me);
-    await run("update invoices set status = 'payee', method = ?, paid_at = ? where id = ?", [txt(b.method, 50), now(), String(b.id)]);
+    const method = MANUAL_METHODS.find((m) => m === b.method);
+    if (!method) throw new Refus("Moyen de paiement inconnu");
+    const { inv } = await checkAmount(String(b.invoice), Math.round(Number(b.amount)));
+    await addPayment({ invoiceId: inv.id, clientId: inv.client_id, amount: Math.round(Number(b.amount)), method, channel: "manuel", verifiedBy: me.id, note: txt(b.note, 300) });
+  },
+  // Le client signale un paiement fait hors du site (transfert Orange Money / MTN MoMo, espèces) : l'équipe le vérifiera.
+  async "payment.declare"(me, b) {
+    const inv = await one<{ client_id: string }>("select client_id from invoices where id = ?", [String(b.invoice)]);
+    if (!inv || inv.client_id !== me.id) throw new Refus("Facture introuvable");
+    const method = MANUAL_METHODS.find((m) => m === b.method);
+    if (!method) throw new Refus("Moyen de paiement inconnu");
+    await checkAmount(String(b.invoice), Math.round(Number(b.amount)));
+    await addPayment({ invoiceId: String(b.invoice), clientId: me.id, amount: Math.round(Number(b.amount)), method, channel: "manuel", note: txt(b.note, 300) });
+  },
+  async "payment.verify"(me, b) {
+    needTeam(me);
+    const p = await one<{ invoice_id: string; amount: number }>("select invoice_id, amount from payments where id = ? and status = 'en_attente' and channel = 'manuel'", [String(b.id)]);
+    if (!p) throw new Refus("Paiement introuvable ou déjà traité");
+    await checkAmount(p.invoice_id, Number(p.amount));
+    await markVerified(String(b.id), me.id);
+  },
+  async "payment.reject"(me, b) {
+    needTeam(me);
+    await markRefused(String(b.id), me.id);
   },
 };

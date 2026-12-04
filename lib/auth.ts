@@ -2,6 +2,7 @@
 import { cookies } from "next/headers";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { all, now, one, run, uid } from "./db";
+import { notifyTeam } from "./notify";
 
 export const SESSION_COOKIE = "euliorix_session";
 const SESSION_DAYS = 30;
@@ -60,6 +61,7 @@ export async function createProfile(p: { email?: string; full_name?: string; com
     "insert into profiles(id, email, full_name, company, phone, role, created_at) values (?,?,?,?,?,?,?)",
     [id, email, (p.full_name || "").trim().slice(0, 100), (p.company || "").trim().slice(0, 100), (p.phone || "").trim().slice(0, 30), isTeamEmail(email) ? "equipe" : "client", now()],
   );
+  if (!isTeamEmail(email)) await notifyTeam("clients", "Nouveau client inscrit", (p.company || p.full_name || email || p.phone || "").trim(), "clients");
   return (await one<Profile>("select * from profiles where id = ?", [id]))!;
 }
 

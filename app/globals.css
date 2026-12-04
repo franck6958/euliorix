@@ -435,6 +435,9 @@
 .es-grow { transition: height .55s cubic-bezier(.22,1,.36,1); }
 .es-grow-w { transition: max-width .55s cubic-bezier(.22,1,.36,1); }
 .es-pop { animation: es-pop .45s cubic-bezier(.2,.8,.2,1) both; }
+/* Cloche qui s'agite à l'arrivée d'une notification */
+.es-ring { animation: es-ring 1s ease-in-out; transform-origin: 50% 10%; }
+@keyframes es-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(16deg); } 30% { transform: rotate(-14deg); } 45% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } }
 .es-fade { animation: es-fade .2s ease-out both; }
 .es-toast { animation: es-toast .35s cubic-bezier(.3,1.4,.5,1) both; }
 .es-bar { transform-origin: bottom; animation: es-bar .8s cubic-bezier(.2,.8,.2,1) both; }
@@ -444,7 +447,7 @@
 @keyframes es-toast { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes es-bar { from { transform: scaleY(0); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .cfg-total, .cfg-line, .es-view, .es-pop, .es-fade, .es-toast, .es-bar { animation: none !important; }
+  .cfg-total, .cfg-line, .es-view, .es-pop, .es-fade, .es-toast, .es-bar, .es-ring { animation: none !important; }
   .es-grow, .es-grow-w { transition: none; }
 }
 @media print {
@@ -452,6 +455,9 @@
   [role="dialog"], [role="dialog"] * { visibility: visible; }
   [role="dialog"] { position: fixed; inset: 0; max-height: none; box-shadow: none; }
   [role="dialog"] button { display: none; }
+  /* Garder les couleurs du reçu à l'impression */
+  .receipt, .receipt * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .receipt { box-shadow: none !important; }
 }
 
 /* ===== Page Offres et tarifs ===== */

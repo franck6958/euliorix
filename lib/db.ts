@@ -104,6 +104,23 @@ const SCHEMA = [
     expires_at text not null,
     created_at text not null
   )`,
+  // Paiements : un ou plusieurs par facture (acompte, solde…). Seuls les paiements vérifiés comptent.
+  `create table if not exists payments (
+    id text primary key,
+    number text,
+    invoice_id text not null references invoices(id) on delete cascade,
+    client_id text not null references profiles(id) on delete cascade,
+    amount integer not null,
+    method text not null,
+    channel text not null default 'manuel',
+    status text not null default 'en_attente' check (status in ('en_attente','verifie','refuse')),
+    reference text unique,
+    note text not null default '',
+    created_at text not null,
+    verified_at text,
+    verified_by text
+  )`,
+  `create index if not exists payments_invoice on payments(invoice_id)`,
   `create table if not exists login_codes (
     target text primary key,
     code_hash text not null,
@@ -111,6 +128,17 @@ const SCHEMA = [
     attempts integer not null default 0,
     sent_at text not null
   )`,
+  `create table if not exists notifications (
+    id text primary key,
+    user_id text not null,
+    section text not null,
+    title text not null,
+    body text not null default '',
+    link text not null default '',
+    created_at text not null,
+    read_at text
+  )`,
+  `create index if not exists notifications_user on notifications(user_id, read_at, created_at)`,
 ];
 
 export function db() {
@@ -157,8 +185,8 @@ export async function run(sql: string, args: InValue[] = []) {
   return db().execute({ sql, args });
 }
 
-/** Numéro suivant pour les devis (DEV-2026-0001) et les factures (FAC-2026-0001). */
-export async function nextNumber(prefix: "DEV" | "FAC") {
+/** Numéro suivant pour les devis (DEV-2026-0001), les factures (FAC-2026-0001) et les reçus (REC-2026-0001). */
+export async function nextNumber(prefix: "DEV" | "FAC" | "REC") {
   await ensureSchema();
   const r = await db().execute({
     sql: "insert into counters(name, value) values (?, 1) on conflict(name) do update set value = value + 1 returning value",

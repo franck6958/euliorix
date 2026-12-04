@@ -4,6 +4,7 @@ import path from "node:path";
 import { budgets, delays, projectTypes, site } from "@/lib/data";
 import { clientIp, verifyTurnstile } from "@/lib/turnstile";
 import { now as nowISO, run as dbRun, uid } from "@/lib/db";
+import { notifyTeam } from "@/lib/notify";
 
 export const runtime = "nodejs";
 
@@ -87,6 +88,7 @@ export async function POST(req: Request) {
       [uid(), d.name, d.email, d.phone, d.projectType, d.budget || "", d.delay || "", d.message || "", nowISO()],
     );
     stored = true;
+    await notifyTeam("demandes", `Nouvelle demande : ${d.name}`, `${d.projectType}${d.budget ? " · " + d.budget : ""}`, "demandes");
   } catch (e) {
     console.error("[devis] enregistrement en base impossible", e);
   }

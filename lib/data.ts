@@ -439,7 +439,7 @@ export const otherServices = [
 
 export const payment = [
   "50 % à la commande, le solde à la livraison.",
-  "Paiement par Mobile Money, virement ou espèces.",
+  "Paiement par Orange Money, MTN MoMo, carte Visa / Mastercard, virement ou espèces. Vous pouvez payer en plusieurs fois.",
   "Deux séries de modifications incluses.",
 ];
 
@@ -464,7 +464,7 @@ export const faq = [
   },
   {
     q: "Comment se passe le paiement ?",
-    a: "50 % à la commande, le solde à la livraison. Vous pouvez payer par Mobile Money, virement ou en espèces.",
+    a: "50 % à la commande, le solde à la livraison. Vous payez par Orange Money, MTN MoMo ou carte Visa / Mastercard directement depuis votre espace client, ou en espèces et par virement. Chaque paiement vous donne un reçu avec le solde restant.",
   },
   {
     q: "Et si je ne suis pas satisfait du résultat ?",
