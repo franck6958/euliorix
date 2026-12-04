@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertCircle, ArrowRight, Check, CheckCircle2, Loader2, Plus } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, Loader2, Plus } from "lucide-react";
 import { budgets, delays, projectTypes, sectorGroups } from "@/lib/data";
 import { Sparkle } from "@/components/Sparkle";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
@@ -19,6 +19,15 @@ const IDEAS = [
   "Je veux être contacté(e) sur WhatsApp.",
 ];
 
+/** Le formulaire tient en 3 courtes étapes, une seule visible à la fois. */
+const STEPS = [
+  { title: "Votre projet", hint: "Touchez simplement la case qui vous correspond." },
+  { title: "Votre idée", hint: "Quelques phrases suffisent. Pas besoin de mots techniques." },
+  { title: "Vous", hint: "Pour savoir à qui répondre." },
+] as const;
+/** Étape où se trouve chaque champ obligatoire. */
+const STEP_OF: Record<keyof Errors, number> = { projectType: 0, message: 1, name: 2, phone: 2, email: 2, consent: 2 };
+
 const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
 
 export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessage?: string; initialOffer?: string }) {
@@ -30,6 +39,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
   const turnstile = useRef<TurnstileHandle>(null);
   const form = useRef<HTMLFormElement>(null);
   const [message, setMessage] = useState(initialMessage);
+  const [step, setStep] = useState(0);
 
   const defaultType =
     initialOffer === "E-commerce" ? "Boutique en ligne" : initialOffer === "Site dynamique" ? "Site dynamique" : initialOffer === "One Page" ? "Site web vitrine"
@@ -49,17 +59,38 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
     return e;
   }
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.currentTarget).entries()) as Record<string, string>;
-    const found = check(data);
+  const read = () => Object.fromEntries(new FormData(form.current!).entries()) as Record<string, string>;
+
+  /** Affiche une étape et remonte en haut du formulaire. */
+  function goTo(n: number, focus?: string) {
+    setStep(n);
+    if (n !== 2) setCaptcha(null); // la case anti-robot n'existe qu'à la dernière étape
+    requestAnimationFrame(() => {
+      const el = focus ? form.current?.querySelector<HTMLElement>(`[data-field="${focus}"]`) : form.current;
+      el?.scrollIntoView({ behavior: "smooth", block: focus ? "center" : "start" });
+      (focus ? el?.querySelector<HTMLElement>("input, textarea") : null)?.focus({ preventScroll: true });
+    });
+  }
+
+  /** Passe à l'étape suivante si celle-ci est complète. */
+  function next() {
+    const found = Object.fromEntries(Object.entries(check(read())).filter(([k]) => STEP_OF[k as keyof Errors] === step)) as Errors;
     setErrors(found);
     const first = Object.keys(found)[0];
+    if (first) return goTo(step, first);
+    goTo(step + 1);
+  }
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (step < STEPS.length - 1) return next(); // « Entrée » dans un champ = étape suivante
+    const data = read();
+    const found = check(data);
+    setErrors(found);
+    const first = Object.keys(found)[0] as keyof Errors | undefined;
     if (first) {
       setStatus("idle");
-      const el = form.current?.querySelector<HTMLElement>(`[data-field="${first}"]`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      el?.querySelector<HTMLElement>("input, textarea")?.focus({ preventScroll: true });
+      goTo(STEP_OF[first], first);
       return;
     }
     if (!captcha) {
@@ -109,69 +140,94 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
   }
 
   const nErr = Object.values(errors).filter(Boolean).length;
+  const last = step === STEPS.length - 1;
 
   return (
-    <form ref={form} onSubmit={onSubmit} noValidate className="mt-8 space-y-8">
-      {nErr > 0 && (
-        <p role="alert" className="flex items-start gap-2.5 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          {nErr === 1 ? "Il reste une information à compléter." : `Il reste ${nErr} informations à compléter.`} Elles sont indiquées en rouge ci-dessous.
-        </p>
-      )}
+    <form ref={form} onSubmit={onSubmit} noValidate className="mt-8 scroll-mt-28">
+      {/* Progression : 3 étapes, on peut revenir sur une étape déjà faite */}
+      <ol className="grid grid-cols-3 gap-2">
+        {STEPS.map((st, i) => {
+          const done = i < step;
+          const on = i === step;
+          return (
+            <li key={st.title}>
+              <button type="button" disabled={i > step} onClick={() => goTo(i)} aria-current={on ? "step" : undefined}
+                className="group w-full text-left disabled:cursor-default">
+                <span className={`block h-1.5 rounded-full transition-colors duration-300 ${i <= step ? "bg-violet" : "bg-violet-100"}`} />
+                <span className={`mt-2 flex items-center gap-1.5 text-[13px] font-semibold ${on ? "text-violet" : done ? "text-nuit/70 group-hover:text-violet" : "text-nuit/40"}`}>
+                  {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : <span className="font-display">{i + 1}.</span>}
+                  {st.title}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
 
-      {/* Étape 1 */}
-      <Step n={1} title="Vous" hint="Pour savoir à qui répondre.">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field id="name" label="Votre nom" error={errors.name}>
-            <input id="name" name="name" maxLength={100} autoComplete="name" onInput={() => clear("name")} className={fieldCls(errors.name)} placeholder="Exemple : Jeanne Mbarga" />
-          </Field>
-          <Field id="phone" label="Votre numéro WhatsApp" help="C'est le plus rapide pour vous répondre." error={errors.phone}>
-            <input id="phone" name="phone" type="tel" inputMode="tel" maxLength={30} autoComplete="tel" onInput={() => clear("phone")} className={fieldCls(errors.phone)} placeholder="Exemple : 6 59 71 56 81" />
-          </Field>
-          <div className="sm:col-span-2">
-            <Field id="email" label="Votre adresse e-mail" help="Nous y envoyons le devis." error={errors.email}>
-              <input id="email" name="email" type="email" inputMode="email" maxLength={150} autoComplete="email" autoCapitalize="none" onInput={() => clear("email")} className={fieldCls(errors.email)} placeholder="Exemple : jeanne@gmail.com" />
-            </Field>
+      <div className="mt-7">
+        <Step n={step + 1} title={STEPS[step].title} hint={STEPS[step].hint} />
+
+        {nErr > 0 && (
+          <p role="alert" className="mb-5 flex items-start gap-2.5 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            {nErr === 1 ? "Il reste une information à compléter." : `Il reste ${nErr} informations à compléter.`} Elle{nErr > 1 ? "s sont indiquées" : " est indiquée"} en rouge ci-dessous.
+          </p>
+        )}
+
+        {/* Étape 1 : le projet. Les étapes cachées restent dans le formulaire, leurs réponses sont gardées. */}
+        <div hidden={step !== 0} className="space-y-6">
+          <Choices name="projectType" label="Ce dont vous avez besoin" options={projectTypes} defaultValue={defaultType} error={errors.projectType} onPick={() => clear("projectType")} />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Choices name="budget" label="Votre budget" optional compact options={budgets} />
+            <Choices name="delay" label="Pour quand ?" optional compact options={delays} />
           </div>
         </div>
-      </Step>
 
-      {/* Étape 2 */}
-      <Step n={2} title="Votre projet" hint="Touchez simplement la case qui vous correspond.">
-        <Choices name="projectType" label="Ce dont vous avez besoin" options={projectTypes} defaultValue={defaultType} error={errors.projectType} onPick={() => clear("projectType")} cols="sm:grid-cols-2 lg:grid-cols-3" />
-        <div className="mt-6 space-y-6">
-          <Choices name="budget" label="Votre budget" optional options={budgets} cols="sm:grid-cols-2 lg:grid-cols-3" />
-          <Choices name="delay" label="Pour quand ?" optional options={delays} cols="sm:grid-cols-2" />
+        {/* Étape 2 : l'idée */}
+        <div hidden={step !== 1}>
+          <Field id="message" label="Parlez-nous de votre projet" error={errors.message}>
+            <textarea
+              id="message"
+              name="message"
+              maxLength={3000}
+              rows={5}
+              value={message}
+              onChange={(e) => { setMessage(e.target.value); clear("message"); }}
+              className={`${fieldCls(errors.message)} resize-y`}
+              placeholder="Exemple : je tiens un restaurant à Douala et je veux que mes clients voient le menu et réservent une table."
+            />
+          </Field>
+          <p className="mt-3 text-[13px] font-semibold text-nuit/60">Vous ne savez pas quoi écrire ? Touchez une phrase pour l&apos;ajouter :</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {IDEAS.map((t) => {
+              const used = message.includes(t);
+              return (
+                <button key={t} type="button" onClick={() => addIdea(t)} disabled={used}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors ${used ? "bg-violet text-white" : "bg-lavande text-violet hover:bg-violet-100"}`}>
+                  {used ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {t}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </Step>
 
-      {/* Étape 3 */}
-      <Step n={3} title="Votre idée" hint="Quelques phrases suffisent. Pas besoin de mots techniques.">
-        <Field id="message" label="Parlez-nous de votre projet" error={errors.message}>
-          <textarea
-            id="message"
-            name="message"
-            maxLength={3000}
-            rows={5}
-            value={message}
-            onChange={(e) => { setMessage(e.target.value); clear("message"); }}
-            className={`${fieldCls(errors.message)} resize-y`}
-            placeholder="Exemple : je tiens un restaurant à Douala et je veux que mes clients voient le menu et réservent une table."
-          />
-        </Field>
-        <p className="mt-3 text-[13px] font-semibold text-nuit/60">Vous ne savez pas quoi écrire ? Touchez une phrase pour l&apos;ajouter :</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {IDEAS.map((t) => {
-            const used = message.includes(t);
-            return (
-              <button key={t} type="button" onClick={() => addIdea(t)} disabled={used}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors ${used ? "bg-violet text-white" : "bg-lavande text-violet hover:bg-violet-100"}`}>
-                {used ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {t}
-              </button>
-            );
-          })}
+        {/* Étape 3 : les coordonnées, puis l'envoi */}
+        <div hidden={step !== 2}>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field id="name" label="Votre nom" error={errors.name}>
+              <input id="name" name="name" maxLength={100} autoComplete="name" onInput={() => clear("name")} className={fieldCls(errors.name)} placeholder="Exemple : Jeanne Mbarga" />
+            </Field>
+            <Field id="phone" label="Votre numéro WhatsApp" help="C'est le plus rapide pour vous répondre." error={errors.phone}>
+              <input id="phone" name="phone" type="tel" inputMode="tel" maxLength={30} autoComplete="tel" onInput={() => clear("phone")} className={fieldCls(errors.phone)} placeholder="Exemple : 6 59 71 56 81" />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field id="email" label="Votre adresse e-mail" help="Nous y envoyons le devis." error={errors.email}>
+                <input id="email" name="email" type="email" inputMode="email" maxLength={150} autoComplete="email" autoCapitalize="none" onInput={() => clear("email")} className={fieldCls(errors.email)} placeholder="Exemple : jeanne@gmail.com" />
+              </Field>
+            </div>
+          </div>
         </div>
-      </Step>
+      </div>
 
       {/* Piège à robots : invisible pour les humains */}
       <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -179,52 +235,62 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
         <input id="website" name="website" tabIndex={-1} autoComplete="off" />
       </div>
 
-      <div className="space-y-4 rounded-2xl bg-lavande/60 p-5 sm:p-6">
-        <div data-field="consent">
-          <label className="flex cursor-pointer gap-3 text-sm leading-relaxed text-nuit/80">
-            <input type="checkbox" name="consent" value="oui" onChange={() => clear("consent")} className="mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-violet" />
-            <span>
-              J&apos;accepte qu&apos;Euliorix utilise ces informations uniquement pour répondre à ma demande.{" "}
-              <Link href="/confidentialite" className="font-semibold text-violet underline underline-offset-2">En savoir plus</Link>
-            </span>
-          </label>
-          {errors.consent && <FieldError>{errors.consent}</FieldError>}
+      {last ? (
+        <div className="mt-7 space-y-4 rounded-2xl bg-lavande/60 p-5 sm:p-6">
+          <div data-field="consent">
+            <label className="flex cursor-pointer gap-3 text-sm leading-relaxed text-nuit/80">
+              <input type="checkbox" name="consent" value="oui" onChange={() => clear("consent")} className="mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-violet" />
+              <span>
+                J&apos;accepte qu&apos;Euliorix utilise ces informations uniquement pour répondre à ma demande.{" "}
+                <Link href="/confidentialite" className="font-semibold text-violet underline underline-offset-2">En savoir plus</Link>
+              </span>
+            </label>
+            {errors.consent && <FieldError>{errors.consent}</FieldError>}
+          </div>
+
+          <div className="sm:max-w-sm">
+            <Turnstile ref={turnstile} onToken={setCaptcha} />
+          </div>
+
+          {status === "error" && (
+            <p role="alert" className="flex items-start gap-2.5 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error} Vous pouvez réessayer, ou nous écrire directement sur WhatsApp.</span>
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+            <button type="button" onClick={() => goTo(step - 1)} className="btn-ghost justify-center"><ArrowLeft className="h-4 w-4" /> Retour</button>
+            <button type="submit" disabled={status === "sending"} className="btn-spark w-full !py-4 text-base disabled:opacity-60 sm:w-auto sm:px-10">
+              {status === "sending" ? (<><Loader2 className="h-5 w-5 animate-spin" /> Envoi en cours…</>) : (<>Envoyer ma demande <ArrowRight className="h-5 w-5" /></>)}
+            </button>
+          </div>
+          <p className="text-[13px] text-nuit/55">C&apos;est gratuit et sans engagement. Nous vous répondons en général dans la journée.</p>
         </div>
-
-        <div className="sm:max-w-sm">
-          <Turnstile ref={turnstile} onToken={setCaptcha} />
+      ) : (
+        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+          {step > 0 && <button type="button" onClick={() => goTo(step - 1)} className="btn-ghost justify-center"><ArrowLeft className="h-4 w-4" /> Retour</button>}
+          <button type="button" onClick={next} className="btn-violet w-full !py-4 text-base sm:w-auto sm:px-10">
+            Continuer <ArrowRight className="h-5 w-5" />
+          </button>
+          <span className="text-center text-[13px] text-nuit/50 sm:ml-auto">Étape {step + 1} sur {STEPS.length}</span>
         </div>
-
-        {status === "error" && (
-          <p role="alert" className="flex items-start gap-2.5 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error} Vous pouvez réessayer, ou nous écrire directement sur WhatsApp.</span>
-          </p>
-        )}
-
-        <button type="submit" disabled={status === "sending"} className="btn-spark w-full !py-4 text-base disabled:opacity-60 sm:w-auto sm:px-10">
-          {status === "sending" ? (<><Loader2 className="h-5 w-5 animate-spin" /> Envoi en cours…</>) : (<>Envoyer ma demande <ArrowRight className="h-5 w-5" /></>)}
-        </button>
-        <p className="text-[13px] text-nuit/55">C&apos;est gratuit et sans engagement. Nous vous répondons en général dans la journée.</p>
-      </div>
+      )}
     </form>
   );
 }
 
 const fieldCls = (err?: string) => `field !py-3.5 !text-base ${err ? "!border-red-400 !bg-red-50/40" : ""}`;
 
-function Step({ n, title, hint, children }: { n: number; title: string; hint: string; children: React.ReactNode }) {
+function Step({ n, title, hint }: { n: number; title: string; hint: string }) {
   return (
-    <fieldset>
-      <legend className="mb-5 flex items-center gap-3">
+    <div className="mb-5 flex items-center gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet font-display text-base font-extrabold text-white">{n}</span>
         <span>
           <span className="block font-display text-lg font-bold text-nuit">{title}</span>
           <span className="block text-[13px] text-nuit/55">{hint}</span>
         </span>
-      </legend>
-      {children}
-    </fieldset>
+    </div>
   );
 }
 
@@ -243,8 +309,8 @@ function FieldError({ children }: { children: React.ReactNode }) {
 }
 
 /** Choix en grandes cases à toucher, plus simple qu'une liste déroulante. */
-function Choices({ name, label, options, defaultValue = "", optional, error, onPick, cols }: {
-  name: string; label: string; options: string[]; defaultValue?: string; optional?: boolean; error?: string; onPick?: () => void; cols: string;
+function Choices({ name, label, options, defaultValue = "", optional, compact, error, onPick }: {
+  name: string; label: string; options: string[]; defaultValue?: string; optional?: boolean; compact?: boolean; error?: string; onPick?: () => void;
 }) {
   const [val, setVal] = useState(defaultValue);
   return (
@@ -252,15 +318,17 @@ function Choices({ name, label, options, defaultValue = "", optional, error, onP
       <p className="mb-2 font-display text-[15px] font-semibold text-violet">
         {label} {optional && <span className="font-sans text-[13px] font-normal text-nuit/45">(facultatif)</span>}
       </p>
-      <div className={`grid gap-2 ${cols}`}>
+      <div className={compact ? "flex flex-wrap gap-2" : "grid grid-cols-2 gap-2 lg:grid-cols-3"}>
         {options.map((o) => {
           const on = val === o;
           return (
-            <label key={o} className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 bg-white px-4 py-3 text-[14.5px] transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet/40 ${on ? "border-violet bg-lavande/50 font-semibold text-violet" : error ? "border-red-300 hover:border-violet-300" : "border-violet-100 hover:border-violet-300"}`}>
+            <label key={o} className={`flex cursor-pointer items-center transition-all ${compact ? "gap-2 rounded-full px-3.5 py-2 text-[13.5px]" : "gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] leading-snug sm:text-[14.5px]"} border-2 bg-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet/40 ${on ? "border-violet bg-lavande/50 font-semibold text-violet" : error ? "border-red-300 hover:border-violet-300" : "border-violet-100 hover:border-violet-300"}`}>
               <input type="radio" name={name} value={o} checked={on} onChange={() => { setVal(o); onPick?.(); }} className="sr-only" />
-              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${on ? "border-violet bg-violet text-white" : "border-violet-200"}`}>
-                {on && <Check className="h-3 w-3" strokeWidth={3.5} />}
-              </span>
+              {(!compact || on) && (
+                <span className={`flex shrink-0 items-center justify-center rounded-full border-2 transition-colors ${compact ? "h-4 w-4" : "h-5 w-5"} ${on ? "border-violet bg-violet text-white" : "border-violet-200"}`}>
+                  {on && <Check className={compact ? "h-2.5 w-2.5" : "h-3 w-3"} strokeWidth={3.5} />}
+                </span>
+              )}
               <span>{o.replace(/(\d) (?=\d)/g, "$1 ")}</span>
             </label>
           );
