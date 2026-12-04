@@ -1110,10 +1110,10 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
                   {l.email && <a href={`mailto:${l.email}`} className="mt-1 flex items-center gap-1.5 truncate text-xs text-nuit/55 hover:text-violet"><Mail className="h-3 w-3 shrink-0" />{l.email}</a>}
                   {l.phone && <span className="mt-0.5 flex items-center gap-1.5 text-xs text-nuit/55"><Phone className="h-3 w-3 shrink-0" />{l.phone}</span>}
                 </td>
-                <td className="w-[165px]">
-                  {type && <span title={l.project_type} className="inline-block rounded-md bg-lavande px-2 py-0.5 text-xs font-semibold text-violet">{type}</span>}
-                  {l.budget && <span className="mt-1.5 flex items-center gap-1.5 text-xs text-nuit/60"><Wallet className="h-3 w-3 shrink-0" />{l.budget}</span>}
-                  {l.delay && <span className="mt-0.5 flex items-center gap-1.5 text-xs text-nuit/60"><Clock className="h-3 w-3 shrink-0" />{l.delay}</span>}
+                <td className="min-w-[190px]">
+                  {type && <span title={l.project_type} className="inline-block whitespace-nowrap rounded-md bg-lavande px-2 py-0.5 text-xs font-semibold text-violet">{type}</span>}
+                  {l.budget && <span className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-nuit/60"><Wallet className="h-3 w-3 shrink-0" />{l.budget}</span>}
+                  {l.delay && <span className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-nuit/60"><Clock className="h-3 w-3 shrink-0" />{l.delay}</span>}
                 </td>
                 <td className="min-w-[220px]">
                   <p className={`whitespace-pre-line text-[13px] leading-relaxed text-nuit/80 ${open ? "" : "line-clamp-2"}`}>{l.message || "—"}</p>
