@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { breadcrumb, servicesLd, webPage } from "@/lib/seo";
 import { services } from "@/lib/data";
 import { PageHero } from "@/components/PageHero";
 import { ServicesExplorer } from "@/components/ServicesExplorer";
@@ -13,6 +15,7 @@ export const metadata: Metadata = {
 export default function ServicesPage() {
   return (
     <>
+      <JsonLd data={[webPage("CollectionPage", "Services", "/services", metadata.description as string), breadcrumb("Services", "/services"), servicesLd()]} />
       <PageHero tag="Nos services" title="Nos services" intro="Six domaines d'intervention, expliqués avec des mots simples. Pour chacun : ce que c'est, pour qui, et ce que vous y gagnez.">
         <ul className="mt-10 flex flex-wrap gap-2">
           {services.map((s, i) => (

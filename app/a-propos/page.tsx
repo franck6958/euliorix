@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { breadcrumb, webPage } from "@/lib/seo";
 import Image from "next/image";
 import { UserRound } from "lucide-react";
 import { founder, steps, values } from "@/lib/data";
@@ -19,6 +21,7 @@ const d = (ms: number) => ({ "--d": ms }) as React.CSSProperties;
 export default function AProposPage() {
   return (
     <>
+      <JsonLd data={[webPage("AboutPage", "À propos", "/a-propos", metadata.description as string), breadcrumb("À propos", "/a-propos")]} />
       <PageHero tag="Qui sommes-nous" title="À propos d'Euliorix" intro="Une idée simple : transformer une idée en application web ou mobile fiable, claire et utile." />
 
       {/* Notre histoire */}

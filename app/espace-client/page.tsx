@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { breadcrumb, webPage } from "@/lib/seo";
 import { CheckCircle2, FileSignature, LineChart, MessageCircle } from "lucide-react";
 import { PageHero } from "@/components/PageHero";
 import { SectionHeading } from "@/components/SectionHeading";
@@ -9,7 +11,7 @@ import { Portal } from "@/components/platform/Portal";
 
 export const metadata: Metadata = {
   title: "Espace client : suivez votre projet en ligne",
-  description: "Avancement du projet, maquettes à valider, devis signés en ligne, factures payées par Mobile Money et échanges avec l'équipe : tout est au même endroit. Essayez la démo.",
+  description: "Suivez votre projet en ligne : avancement, maquettes, devis signés, factures payées par Orange Money, MTN MoMo ou carte. Essayez la démo.",
   alternates: { canonical: "/espace-client" },
 };
 
@@ -25,6 +27,7 @@ const d = (ms: number) => ({ "--d": ms }) as React.CSSProperties;
 export default function EspaceClientPage() {
   return (
     <>
+      <JsonLd data={[webPage("WebPage", "Espace client", "/espace-client", metadata.description as string), breadcrumb("Espace client", "/espace-client")]} />
       <PageHero
         tag="Espace client"
         title="Votre projet, sous vos yeux"

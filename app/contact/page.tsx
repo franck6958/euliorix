@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { breadcrumb, webPage } from "@/lib/seo";
 import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
 import { PageHero } from "@/components/PageHero";
@@ -17,6 +19,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
+      <JsonLd data={[webPage("ContactPage", "Contact et devis", "/contact", metadata.description as string), breadcrumb("Contact et devis", "/contact")]} />
       <PageHero tag="Contact et devis" title="Parlons de votre projet" intro="Racontez-nous votre idée en quelques lignes. Le devis est gratuit et sans engagement." />
       <section className="px-5 py-14 sm:py-20 sm:px-8">
         <div className="mx-auto grid max-w-6xl gap-6 sm:gap-10 lg:grid-cols-[1.6fr_1fr]">

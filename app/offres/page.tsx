@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { breadcrumb, faqLd, webPage } from "@/lib/seo";
 import { Check, Minus } from "lucide-react";
 import { comparison, faq, goodToKnow, offers, otherServices, payment, sectorGroups } from "@/lib/data";
 import { PageHero } from "@/components/PageHero";
@@ -10,14 +12,8 @@ import { Configurator } from "@/components/platform/Configurator";
 
 export const metadata: Metadata = {
   title: "Offres et tarifs : site One Page, site dynamique, e-commerce",
-  description: "Nos prix sont affichés : One Page 80 000 FCFA, Site dynamique 120 000 FCFA, E-commerce 350 000 FCFA. Sites pour restaurant, hôtel, agence de voyage, et logiciels de gestion pour écoles, hôpitaux, pressings et comptabilité.",
+  description: "Prix affichés : site One Page dès 80 000 FCFA, e-commerce, sites pour restaurant, hôtel, agence de voyage et logiciels de gestion (école, hôpital, pressing).",
   alternates: { canonical: "/offres" },
-};
-
-const faqJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
 };
 
 const d = (ms: number) => ({ "--d": ms }) as React.CSSProperties;
@@ -25,7 +21,7 @@ const d = (ms: number) => ({ "--d": ms }) as React.CSSProperties;
 export default function OffresPage() {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
+      <JsonLd data={[webPage("WebPage", "Offres et tarifs", "/offres", metadata.description as string), breadcrumb("Offres et tarifs", "/offres"), faqLd()]} />
       <PageHero tag="Offres et tarifs" title="Nos offres et nos tarifs" intro="Des prix clairs, affichés, pour que vous sachiez où vous mettez les pieds. Trois formules principales, des solutions pour votre secteur, puis des prestations complémentaires." />
 
       {/* Cartes de prix, par famille d'offres */}
