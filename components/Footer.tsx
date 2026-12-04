@@ -51,7 +51,7 @@ export function Footer() {
       </div>
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-6 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <p className="font-mono">© {new Date().getFullYear()} Euliorix · Tous droits réservés</p>
+          <p className="font-display">© {new Date().getFullYear()} Euliorix · Tous droits réservés</p>
           <ul className="flex flex-wrap gap-x-5 gap-y-2">
             <li><Link href="/mentions-legales" className="hover:text-white">Mentions légales</Link></li>
             <li><Link href="/confidentialite" className="hover:text-white">Politique de confidentialité</Link></li>

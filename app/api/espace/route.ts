@@ -97,6 +97,13 @@ function checkLines(lines: unknown): QuoteLine[] {
   return lines as QuoteLine[];
 }
 
+/** Liste d'identifiants envoyée par le navigateur (sélection multiple). */
+function idList(v: unknown) {
+  const ids = Array.isArray(v) ? [...new Set(v.map(String))].filter(Boolean) : [];
+  if (!ids.length || ids.length > 200) throw new Refus("Sélection invalide");
+  return ids;
+}
+
 const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, unknown> | void>> = {
   /* ----- Projets (équipe) ----- */
   async "project.stage"(me, b) {
@@ -162,6 +169,11 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
   async "profile.update"(me, b) {
     await run("update profiles set full_name = ?, company = ?, phone = ? where id = ?", [txt(b.full_name, 100), txt(b.company, 100), txt(b.phone, 30), me.id]);
   },
+  async "profile.avatar"(me, b) {
+    const data = typeof b.data === "string" ? b.data : "";
+    if (data && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > 150_000)) throw new Refus("Cette image ne peut pas être utilisée");
+    await run("update profiles set avatar = ? where id = ?", [data || null, me.id]);
+  },
   async "profile.notif"(me, b) {
     const col = b.key === "notif_wa" ? "notif_wa" : b.key === "notif_mail" ? "notif_mail" : null;
     if (!col) throw new Refus("Préférence inconnue");
@@ -174,6 +186,56 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     const status = ["nouveau", "contacte", "converti"].includes(String(b.status)) ? String(b.status) : null;
     if (!status) throw new Refus("Statut invalide");
     await run("update leads set status = ? where id = ?", [status, String(b.id)]);
+  },
+
+  /* ----- Clients (équipe) : modifier, corbeille, restauration, suppression définitive ----- */
+  async "client.update"(me, b) {
+    needTeam(me);
+    const c = await one<{ id: string }>("select id from profiles where id = ? and role = 'client'", [String(b.id)]);
+    if (!c) throw new Refus("Client introuvable");
+    const email = txt(b.email, 200).toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Refus("Adresse e-mail invalide");
+    if (email && (await one("select id from profiles where lower(email) = ? and id <> ?", [email, c.id]))) throw new Refus("Cette adresse e-mail est déjà utilisée par un autre espace");
+    await run("update profiles set full_name = ?, company = ?, phone = ?, email = ? where id = ?", [txt(b.full_name, 100), txt(b.company, 100), txt(b.phone, 30), email, c.id]);
+  },
+  async "client.trash"(me, b) {
+    needTeam(me);
+    const ids = idList(b.ids);
+    const marks = ids.map(() => "?").join(",");
+    const r = await run(`update profiles set deleted_at = ? where id in (${marks}) and role = 'client' and deleted_at is null`, [now(), ...ids]);
+    await run(`delete from sessions where user_id in (${marks})`, ids); // déconnecte les clients mis à la corbeille
+    return { count: r.rowsAffected };
+  },
+  async "client.restore"(me, b) {
+    needTeam(me);
+    const ids = idList(b.ids);
+    const r = await run(`update profiles set deleted_at = null where id in (${ids.map(() => "?").join(",")}) and role = 'client'`, ids);
+    return { count: r.rowsAffected };
+  },
+  async "client.purge"(me, b) {
+    needTeam(me);
+    // Seuls les clients déjà dans la corbeille peuvent être supprimés définitivement.
+    const rows = await all<{ id: string; email: string }>(
+      `select id, email from profiles where id in (${idList(b.ids).map(() => "?").join(",")}) and role = 'client' and deleted_at is not null`,
+      idList(b.ids),
+    );
+    if (!rows.length) return { count: 0 };
+    const ids = rows.map((r) => r.id);
+    const m = ids.map(() => "?").join(",");
+    const q = (sql: string, args: InValue[] = ids) => ({ sql, args });
+    await db().batch([
+      q(`delete from messages where ticket_id in (select id from tickets where client_id in (${m}))`),
+      q(`delete from tickets where client_id in (${m})`),
+      q(`delete from deliverables where project_id in (select id from projects where client_id in (${m}))`),
+      q(`delete from project_events where project_id in (select id from projects where client_id in (${m}))`),
+      q(`delete from invoices where client_id in (${m})`),
+      q(`delete from quotes where client_id in (${m})`),
+      q(`delete from projects where client_id in (${m})`),
+      q(`delete from sessions where user_id in (${m})`),
+      q(`delete from login_codes where target in (${m})`, rows.map((r) => `mail:${r.email}`)),
+      q(`delete from profiles where id in (${m})`),
+    ], "write");
+    return { count: ids.length };
   },
 
   /* ----- Devis ----- */

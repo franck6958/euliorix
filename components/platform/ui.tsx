@@ -32,7 +32,7 @@ export const CardHead = ({ title, right }: { title: React.ReactNode; right?: Rea
 export function Kpi({ label, value, sub, accent }: { label: string; value: React.ReactNode; sub?: React.ReactNode; accent?: boolean }) {
   return (
     <div className={`es-pop rounded-2xl p-5 ${accent ? "bg-violet text-white" : "bg-white ring-1 ring-violet-100"}`}>
-      <p className={`font-mono text-[11px] uppercase tracking-wider ${accent ? "text-white/70" : "text-nuit/50"}`}>{label}</p>
+      <p className={`font-display text-[11px] font-bold uppercase tracking-wider ${accent ? "text-white/70" : "text-nuit/50"}`}>{label}</p>
       <p className={`mt-1.5 font-display text-2xl font-extrabold ${accent ? "text-white" : "text-nuit"}`}>{value}</p>
       {sub && <p className={`mt-0.5 text-[13px] ${accent ? "text-white/70" : "text-nuit/55"}`}>{sub}</p>}
     </div>
@@ -65,18 +65,20 @@ export function Stages({ stage }: { stage: number }) {
     </ol>
   );
 }
-export function Table({ head, children, empty }: { head: string[]; children: React.ReactNode; empty?: boolean }) {
+/** Tableau. « dense » réduit les marges des cellules pour les tableaux larges. */
+export function Table({ head, children, empty, emptyText, dense }: { head: React.ReactNode[]; children: React.ReactNode; empty?: boolean; emptyText?: string; dense?: boolean }) {
+  const px = dense ? "px-3" : "px-4";
   return (
     <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-violet-100">
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
         <thead>
-          <tr>{head.map((h, i) => <th key={i} className="whitespace-nowrap border-b border-violet-100 px-4 py-3 font-mono text-[11px] font-medium uppercase tracking-wider text-nuit/50">{h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={i} className={`whitespace-nowrap border-b border-violet-100 ${px} py-3 font-display text-[11px] font-bold uppercase tracking-wider text-nuit/50`}>{h}</th>)}</tr>
         </thead>
-        <tbody className="[&_td]:border-b [&_td]:border-violet-100/70 [&_td]:px-4 [&_td]:py-3 [&_td]:align-middle [&_tr:last-child_td]:border-0 [&_tr:hover_td]:bg-lavande/40">
+        <tbody className={`[&_td]:border-b [&_td]:border-violet-100/70 ${dense ? "[&_td]:px-3" : "[&_td]:px-4"} [&_td]:py-3 [&_td]:align-middle [&_tr:last-child_td]:border-0 [&_tr:hover_td]:bg-lavande/40`}>
           {children}
         </tbody>
       </table>
-      {empty && <Empty>Rien pour le moment.</Empty>}
+      {empty && <Empty>{emptyText ?? "Rien pour le moment."}</Empty>}
     </div>
   );
 }

@@ -8,17 +8,24 @@ const SESSION_DAYS = 30;
 const CODE_MINUTES = 10;
 const RESEND_SECONDS = 55;
 const MAX_ATTEMPTS = 5;
-export const TEAM_EMAIL = "contact@euliorix.com";
+/** Adresses qui ont les accès administrateur (rôle « équipe »). */
+export const TEAM_EMAILS = ["contact@euliorix.com", "franckjuniormenounga@gmail.com"];
+export const isTeamEmail = (email: string) => TEAM_EMAILS.includes(email.trim().toLowerCase());
 
 export type Profile = {
   id: string; email: string; full_name: string; company: string; phone: string;
-  role: "client" | "equipe"; notif_wa: number; notif_mail: number; created_at: string;
+  role: "client" | "equipe"; notif_wa: number; notif_mail: number; created_at: string; deleted_at: string | null; avatar: string | null;
 };
+
+export class AuthError extends Error {}
+export const DELETED_MSG = "Cet espace a été supprimé. Écrivez-nous pour le réactiver.";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /* ---------- Sessions ---------- */
 export async function createSession(userId: string) {
+  const p = await one<{ deleted_at: string | null }>("select deleted_at from profiles where id = ?", [userId]);
+  if (p?.deleted_at) throw new AuthError(DELETED_MSG);
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);
   await run("insert into sessions(token_hash, user_id, expires_at, created_at) values (?,?,?,?)", [sha(token), userId, expires.toISOString(), now()]);
@@ -31,7 +38,7 @@ export async function currentUser(): Promise<Profile | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   return one<Profile>(
-    "select p.* from sessions s join profiles p on p.id = s.user_id where s.token_hash = ? and s.expires_at > ?",
+    "select p.* from sessions s join profiles p on p.id = s.user_id where s.token_hash = ? and s.expires_at > ? and p.deleted_at is null",
     [sha(token), now()],
   );
 }
@@ -51,13 +58,12 @@ export async function createProfile(p: { email?: string; full_name?: string; com
   const email = (p.email || "").trim().toLowerCase().slice(0, 200);
   await run(
     "insert into profiles(id, email, full_name, company, phone, role, created_at) values (?,?,?,?,?,?,?)",
-    [id, email, (p.full_name || "").trim().slice(0, 100), (p.company || "").trim().slice(0, 100), (p.phone || "").trim().slice(0, 30), email === TEAM_EMAIL ? "equipe" : "client", now()],
+    [id, email, (p.full_name || "").trim().slice(0, 100), (p.company || "").trim().slice(0, 100), (p.phone || "").trim().slice(0, 30), isTeamEmail(email) ? "equipe" : "client", now()],
   );
   return (await one<Profile>("select * from profiles where id = ?", [id]))!;
 }
 
 /* ---------- Codes à usage unique (e-mail) ---------- */
-export class AuthError extends Error {}
 
 /** Vérifie le délai entre deux envois pour une même adresse ou un même numéro. */
 export async function checkResendDelay(target: string) {

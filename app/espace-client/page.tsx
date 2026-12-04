@@ -32,7 +32,7 @@ export default function EspaceClientPage() {
       />
 
       <section id="mon-espace" className="scroll-mt-24 px-5 pt-14 sm:px-8 sm:pt-20">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-[1440px]">
           <Portal />
         </div>
       </section>

@@ -292,7 +292,7 @@ export function ClientSpace() {
             const ps = projs.filter((p) => p.stage === i);
             return (
               <div key={st} className="min-h-48 w-56 shrink-0 rounded-2xl bg-lavande p-2.5">
-                <h4 className="flex justify-between px-1.5 pb-2.5 pt-1 font-mono text-[11px] uppercase tracking-wider text-nuit/55">{st}<span>{ps.length}</span></h4>
+                <h4 className="flex justify-between px-1.5 pb-2.5 pt-1 font-display text-[11px] font-bold uppercase tracking-wider text-nuit/55">{st}<span>{ps.length}</span></h4>
                 {ps.map((p) => (
                   <div key={p.id} className="es-pop mb-2 rounded-xl bg-white p-3 text-[13px] ring-1 ring-violet-100">
                     <button className="text-left" onClick={() => go(`projet:${p.id}`)}>
@@ -780,12 +780,8 @@ export function ClientSpace() {
       </div>
       <div className="cut cut-lg overflow-hidden rounded-3xl bg-lavande/50 ring-1 ring-violet-100 lg:grid lg:grid-cols-[230px_1fr]">
         <aside className="bg-nuit p-3 text-white/80 lg:flex lg:flex-col lg:p-4">
-          <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10">
-            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold ${isTeam ? "bg-violet text-white" : "bg-spark text-nuit"}`}>{isTeam ? "EX" : initials(me.name)}</span>
-            <div className="min-w-0">
-              <b className="block truncate text-[13.5px] text-white">{isTeam ? "Euliorix" : me.company}</b>
-              <span className="text-[11.5px] text-white/50">{isTeam ? "Espace équipe" : "Espace client"}</span>
-            </div>
+          <div className="mb-4 flex items-center justify-center rounded-xl bg-white px-4 py-3">
+            <img src="/logo-euliorix-site.png" alt="Euliorix" width={1729} height={418} className="h-8 w-auto" />
           </div>
           <nav aria-label="Menu de l'espace" className="snap-row -mx-3 flex gap-1 overflow-x-auto px-3 lg:mx-0 lg:flex-1 lg:flex-col lg:overflow-visible lg:px-0">
             {navItems.map((n) => {
@@ -803,9 +799,16 @@ export function ClientSpace() {
               );
             })}
           </nav>
-          <div className="mt-2 flex gap-1 border-t border-white/10 pt-2 lg:flex-col">
+          <div className="mt-3 border-t border-white/10 pt-3">
             <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-white/60 hover:bg-white/5 hover:text-white"><WhatsAppIcon className="h-[18px] w-[18px]" /> WhatsApp</a>
-            <button onClick={() => { update((s) => { s.session = null; }); setView("dash"); }} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-white/60 hover:bg-white/5 hover:text-white"><LogOut className="h-[18px] w-[18px]" /> Changer de compte</button>
+            <div className="mt-1 flex items-center gap-3 rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-spark/15 font-display text-xs font-extrabold text-spark ring-2 ring-spark/40">{initials(isTeam ? me.name : me.company)}</span>
+              <div className="min-w-0 flex-1">
+                <b className="block truncate text-[13.5px] leading-tight text-white">{isTeam ? me.name : me.company}</b>
+                <span className="mt-0.5 block text-[11.5px] text-white/50">{isTeam ? "Espace équipe" : "Espace client"}</span>
+              </div>
+            </div>
+            <button onClick={() => { update((s) => { s.session = null; }); setView("dash"); }} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-spark hover:text-nuit"><LogOut className="h-3.5 w-3.5" /> Changer de compte</button>
           </div>
         </aside>
         <div className="@container min-w-0 p-4 sm:p-7">

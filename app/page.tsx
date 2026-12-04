@@ -180,7 +180,7 @@ export default function Home() {
                 <Link href="/offres" className={`cut group flex h-full flex-col rounded-2xl p-6 transition-transform sm:p-7 hover:-translate-y-1 ${o.featured ? "bg-violet text-white shadow-xl shadow-violet/25" : "bg-lavande"}`}>
                   <div className="flex items-center gap-2">
                     <h3 className={`text-xl font-bold ${o.featured ? "!text-white" : ""}`}>{o.name}</h3>
-                    {o.featured && <span className="rounded-full bg-spark px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-nuit">Recommandé</span>}
+                    {o.featured && <span className="rounded-full bg-spark px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-nuit">Recommandé</span>}
                   </div>
                   <p className={`mt-1 text-sm ${o.featured ? "text-white/75" : "text-nuit/65"}`}>{o.pitch}</p>
                   <p className="mt-5">

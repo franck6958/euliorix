@@ -13,7 +13,7 @@ export function OfferCard({ offer, index = 0 }: { offer: (typeof offers)[number]
       {f && <span aria-hidden className="of-shine pointer-events-none absolute inset-0" />}
       <div className="relative flex items-center gap-3">
         <h3 className={`text-2xl font-bold ${f ? "!text-white" : ""}`}>{offer.name}</h3>
-        {f && <span data-a="pop" style={d(b + 450)} className="of-badge rounded-full bg-spark px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-nuit">Recommandé</span>}
+        {f && <span data-a="pop" style={d(b + 450)} className="of-badge rounded-full bg-spark px-2.5 py-1 font-display text-[11px] font-bold uppercase tracking-wider text-nuit">Recommandé</span>}
       </div>
       <p className={`mt-2 text-[15px] ${f ? "text-white/80" : "text-nuit/70"}`}>{offer.pitch}</p>
       <p className="mt-6 flex items-baseline gap-2">

@@ -14,7 +14,9 @@ const SCHEMA = [
     role text not null default 'client' check (role in ('client','equipe')),
     notif_wa integer not null default 1,
     notif_mail integer not null default 1,
-    created_at text not null
+    created_at text not null,
+    deleted_at text,
+    avatar text
   )`,
   `create index if not exists profiles_email on profiles(email)`,
   `create index if not exists profiles_phone on profiles(phone)`,
@@ -125,6 +127,9 @@ export function ensureSchema() {
   if (!ready) {
     ready = db()
       .batch(SCHEMA.map((sql) => ({ sql, args: [] })), "write")
+      // Colonnes ajoutées après coup sur une base existante (erreur ignorée si elles existent déjà).
+      .then(() => db().execute("alter table profiles add column deleted_at text").catch(() => undefined))
+      .then(() => db().execute("alter table profiles add column avatar text").catch(() => undefined))
       .then(() => undefined)
       .catch((e) => {
         ready = null;

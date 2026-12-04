@@ -111,7 +111,7 @@ export function Configurator({
                   onClick={() => toggle(b)}
                   className={`cfg-pick relative flex flex-col rounded-2xl border-2 bg-white p-5 text-left transition-all ${on ? "border-violet shadow-lg shadow-violet/10" : "border-violet-100 hover:border-violet-300"}`}
                 >
-                  {b.reco && <span className="absolute -top-2.5 left-4 rounded-md bg-spark px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-nuit">Recommandé</span>}
+                  {b.reco && <span className="absolute -top-2.5 left-4 rounded-md bg-spark px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-nuit">Recommandé</span>}
                   <span className={`absolute right-4 top-4 h-5 w-5 rounded-full border-2 transition-all ${on ? "border-[6px] border-violet" : "border-violet-100"}`} />
                   <span className="pr-6 font-display text-lg font-bold text-violet">{b.name}</span>
                   <span className="mt-1 text-[13px] leading-snug text-nuit/60">{b.desc}</span>
@@ -197,7 +197,7 @@ export function Configurator({
           )}
         </div>
         <div className="mt-4 border-t border-white/10 pt-4">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-white/50">{r.from ? "Estimation, à partir de" : "Total du projet"}</p>
+          <p className="font-display text-[11px] font-bold uppercase tracking-wider text-white/50">{r.from ? "Estimation, à partir de" : "Total du projet"}</p>
           <p key={r.once} className="cfg-total font-display text-3xl font-extrabold">{fcfa(r.once)}</p>
           {r.month > 0 && (
             <p className="mt-1.5 flex justify-between text-[13.5px] text-white/70">Puis chaque mois <b className="text-spark">{fcfa(r.month)}</b></p>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { clientIp, verifyTurnstile } from "@/lib/turnstile";
-import { AuthError, cancelCode, findByEmail, issueCode, sendEmailCode } from "@/lib/auth";
+import { AuthError, DELETED_MSG, cancelCode, findByEmail, issueCode, sendEmailCode } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,9 @@ export async function POST(req: Request) {
     if (b.channel === "email") {
       const email = String(b.target || "").trim().toLowerCase();
       if (!isEmail(email)) throw new AuthError("Cette adresse e-mail ne semble pas valide.");
-      if (mode === "login" && !(await findByEmail(email))) throw new AuthError("Aucun espace n'existe encore avec ces informations. Choisissez « Créer mon espace ».");
+      const existing = await findByEmail(email);
+      if (existing?.deleted_at) throw new AuthError(DELETED_MSG);
+      if (mode === "login" && !existing) throw new AuthError("Aucun espace n'existe encore avec ces informations. Choisissez « Créer mon espace ».");
       const code = await issueCode(`mail:${email}`);
       try {
         await sendEmailCode(email, code);

@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, Check, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
-  Plus, Printer, Receipt, RefreshCw, User as UserIcon, Users, X,
+  ArrowLeft, ArrowRight, Camera, Check, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
+  Pencil, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Trash2, User as UserIcon, Users, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
 import { STAGES, defaultCatalog, fcfa, linesTotals, quoteLines, type Cart, type QuoteLine } from "@/lib/platform";
@@ -13,7 +13,7 @@ import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 
 /* ---------- Types des données en base ---------- */
-type Profile = { id: string; email: string; full_name: string; company: string; phone: string; role: "client" | "equipe"; notif_wa: boolean; notif_mail: boolean; created_at: string };
+type Profile = { id: string; email: string; full_name: string; company: string; phone: string; role: "client" | "equipe"; notif_wa: boolean; notif_mail: boolean; created_at: string; deleted_at: string | null; avatar?: string | null };
 type PEvent = { id: string; project_id: string; body: string; created_at: string };
 type Deliverable = { id: string; project_id: string; name: string; url: string; status: "a_valider" | "valide" | "modifs"; note: string; created_at: string };
 type Project = { id: string; client_id: string; name: string; stage: number; start_date: string; eta: string | null; mods_left: number; created_at: string; project_events: PEvent[]; deliverables: Deliverable[] };
@@ -36,6 +36,8 @@ type Modal =
   | { k: "ticket" }
   | { k: "invoice"; client?: string }
   | { k: "newquote"; client: string }
+  | { k: "editclient"; id: string }
+  | { k: "delclients"; ids: string[]; purge?: boolean }
   | null;
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -338,6 +340,9 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   const [toastMsg, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ticketSel, setTicketSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string[]>([]);
+  const [cTab, setCTab] = useState<"actifs" | "corbeille">("actifs");
+  const [cQuery, setCQuery] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -509,7 +514,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
           <Kpi accent label="Facturé" value={fcfa(billed)} sub={`${data!.invoices.length} factures`} />
           <Kpi label="Encaissé" value={fcfa(cashed)} sub={billed ? `${Math.round((cashed / billed) * 100)} % du facturé` : undefined} />
           <Kpi label="À encaisser" value={fcfa(billed - cashed)} sub={late.length ? `${late.length} en retard` : "Aucun retard"} />
-          <Kpi label="Projets en cours" value={data!.projects.filter((p) => p.stage < STAGES.length - 1).length} sub={`${data!.profiles.filter((p) => p.role === "client").length} clients`} />
+          <Kpi label="Projets en cours" value={data!.projects.filter((p) => p.stage < STAGES.length - 1).length} sub={`${data!.profiles.filter((p) => p.role === "client" && !p.deleted_at).length} clients`} />
         </div>
         <Card className="mt-5">
           <CardHead title="À traiter" />
@@ -534,7 +539,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
             const col = ps.filter((p) => p.stage === i);
             return (
               <div key={st} className="min-h-48 w-56 shrink-0 rounded-2xl bg-lavande p-2.5">
-                <h4 className="flex justify-between px-1.5 pb-2.5 pt-1 font-mono text-[11px] uppercase tracking-wider text-nuit/55">{st}<span>{col.length}</span></h4>
+                <h4 className="flex justify-between px-1.5 pb-2.5 pt-1 font-display text-[11px] font-bold uppercase tracking-wider text-nuit/55">{st}<span>{col.length}</span></h4>
                 {col.map((p) => (
                   <div key={p.id} className="es-pop mb-2 rounded-xl bg-white p-3 text-[13px] ring-1 ring-violet-100">
                     <button className="text-left" onClick={() => go(`projet:${p.id}`)}>
@@ -813,29 +818,194 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   }
 
   function clientsView() {
-    const cs = data!.profiles.filter((p) => p.role === "client");
+    const all = data!.profiles.filter((p) => p.role === "client");
+    const trash = all.filter((p) => p.deleted_at);
+    const inTrash = cTab === "corbeille";
+    const q = cQuery.trim().toLowerCase();
+    const cs = (inTrash ? trash : all.filter((p) => !p.deleted_at)).filter(
+      (c) => !q || [c.company, c.full_name, c.email, c.phone].some((v) => v?.toLowerCase().includes(q)),
+    );
+    const picked = sel.filter((id) => cs.some((c) => c.id === id));
+    const allPicked = cs.length > 0 && picked.length === cs.length;
+    const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+    const tab = (t: "actifs" | "corbeille") => { setCTab(t); setSel([]); };
+    const iconBtn = "inline-flex h-9 w-9 items-center justify-center rounded-lg ring-1 ring-violet-100 transition-colors";
+    const box = "h-4 w-4 cursor-pointer rounded accent-violet";
+    const emptyText = q ? "Aucun client ne correspond à cette recherche." : inTrash ? "La corbeille est vide." : "Aucun client pour le moment.";
+    const name = (c: Profile) => c.company || c.full_name || "Sans nom";
+    const since = (c: Profile) => (inTrash ? `Supprimé le ${fdate(c.deleted_at!)}` : `Depuis le ${fdate(c.created_at)}`);
+    const stats = (c: Profile) => {
+      const inv = data!.invoices.filter((i) => i.client_id === c.id);
+      return { projects: data!.projects.filter((p) => p.client_id === c.id).length, billed: sumOf(inv), due: sumOf(inv.filter((i) => i.status === "a_payer")) };
+    };
+    const avatar = (c: Profile) => (
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-[11px] font-extrabold ${inTrash ? "bg-nuit/10 text-nuit/50" : "bg-spark text-nuit"}`}>{initials(c.company || c.full_name || c.email || "?")}</span>
+    );
+    /** Boutons texte d'une ligne. Sur carte (mobile), ils se partagent la largeur. */
+    const actions = (c: Profile, card: boolean) => {
+      const grow = card ? "flex-1 justify-center" : "";
+      return inTrash ? (
+        <button disabled={busy} className={`btn-ghost ${SM} ${grow}`} onClick={() => run(() => act("client.restore", { ids: [c.id] }), "Client restauré")}><RotateCcw className="h-4 w-4" /> Restaurer</button>
+      ) : (
+        <>
+          <button title="Faire un devis" className={`btn-violet ${SM} ${grow}`} onClick={() => setModal({ k: "newquote", client: c.id })}><Plus className="h-4 w-4" /> Devis</button>
+          <button title="Créer une facture" className={`btn-ghost ${SM} ${grow}`} onClick={() => setModal({ k: "invoice", client: c.id })}><Receipt className="h-4 w-4" /> Facturer</button>
+        </>
+      );
+    };
+    /** Boutons icônes : modifier, corbeille, suppression définitive. */
+    const tools = (c: Profile) => (inTrash ? (
+      <button disabled={busy} title="Supprimer définitivement" aria-label="Supprimer définitivement" className={`${iconBtn} text-red-600 hover:bg-red-50 hover:ring-red-200`} onClick={() => setModal({ k: "delclients", ids: [c.id], purge: true })}><Trash2 className="h-4 w-4" /></button>
+    ) : (
+      <>
+        <button title="Modifier" aria-label="Modifier" className={`${iconBtn} text-violet hover:bg-lavande`} onClick={() => setModal({ k: "editclient", id: c.id })}><Pencil className="h-4 w-4" /></button>
+        <button title="Mettre à la corbeille" aria-label="Mettre à la corbeille" className={`${iconBtn} text-nuit/50 hover:bg-red-50 hover:text-red-600 hover:ring-red-200`} onClick={() => setModal({ k: "delclients", ids: [c.id] })}><Trash2 className="h-4 w-4" /></button>
+      </>
+    ));
+
     return (
       <>
-        <p className="mb-4 text-[15px] text-nuit/60">Un client apparaît ici dès qu&apos;il a créé son espace (page Espace client, « Créer mon espace »). Envoyez-lui le lien : {site.url.replace("https://", "")}/espace-client</p>
-        <Table head={["Client", "Contact", "Projets", "Facturé", "Reste dû", ""]} empty={!cs.length}>
-          {cs.map((c) => {
-            const inv = data!.invoices.filter((i) => i.client_id === c.id);
-            const due = sumOf(inv.filter((i) => i.status === "a_payer"));
-            return (
-              <tr key={c.id}>
-                <td><div className="flex items-center gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-spark text-[11px] font-extrabold text-nuit">{initials(c.company || c.full_name || c.email)}</span><div><b>{c.company || c.full_name || "Sans nom"}</b><div className="text-xs text-nuit/50">Depuis le {fdate(c.created_at)}</div></div></div></td>
-                <td>{c.full_name}<div className="text-xs text-nuit/50">{c.email}</div><div className="text-xs text-nuit/50">{c.phone}</div></td>
-                <td>{data!.projects.filter((p) => p.client_id === c.id).length}</td>
-                <td className="whitespace-nowrap">{fcfa(sumOf(inv))}</td>
-                <td className="whitespace-nowrap">{due ? <b className="text-[#8a5300]">{fcfa(due)}</b> : "Rien"}</td>
-                <td className="whitespace-nowrap text-right">
-                  <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "newquote", client: c.id })}>Faire un devis</button>{" "}
-                  <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "invoice", client: c.id })}>Facturer</button>
-                </td>
-              </tr>
-            );
-          })}
-        </Table>
+        <p className="mb-5 text-[15px] text-nuit/60">
+          {inTrash
+            ? "Les clients de la corbeille ne peuvent plus se connecter. Restaurez-les à tout moment, ou supprimez-les définitivement."
+            : <>Un client apparaît ici dès qu&apos;il a créé son espace. Envoyez-lui le lien : <b className="font-semibold text-violet">{site.url.replace("https://", "")}/espace-client</b></>}
+        </p>
+
+        {/* Onglets + recherche */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div role="tablist" className="flex w-full rounded-full bg-lavande p-1 sm:inline-flex sm:w-auto">
+            {(["actifs", "corbeille"] as const).map((t) => {
+              const on = cTab === t;
+              const count = t === "actifs" ? all.length - trash.length : trash.length;
+              return (
+                <button key={t} role="tab" aria-selected={on} onClick={() => tab(t)} className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2 font-display text-sm font-semibold transition-colors sm:flex-none ${on ? "bg-violet text-white" : "text-violet hover:bg-white/70"}`}>
+                  {t === "actifs" ? <Users className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+                  {t === "actifs" ? "Clients" : "Corbeille"}
+                  <span className={`rounded-full px-1.5 text-[11px] font-bold ${on ? "bg-white/20" : "bg-white"}`}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <label className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-nuit/40" />
+            <span className="sr-only">Rechercher un client</span>
+            <input value={cQuery} onChange={(e) => setCQuery(e.target.value)} placeholder="Rechercher un client…" className="field !py-2.5 !pl-10 !text-sm" />
+          </label>
+        </div>
+
+        {/* Barre d'actions sur la sélection */}
+        {picked.length > 0 && (
+          <div className="es-pop mb-3 flex flex-wrap items-center gap-3 rounded-2xl bg-violet px-4 py-3 text-white shadow-lg shadow-violet/20">
+            <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-spark px-2 font-display text-[13px] font-bold text-nuit">{picked.length}</span>
+            <span className="text-sm font-semibold">{picked.length > 1 ? "clients sélectionnés" : "client sélectionné"}</span>
+            <button onClick={() => setSel([])} className="text-[13px] text-white/70 underline-offset-2 hover:text-white hover:underline">Tout désélectionner</button>
+            <span className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
+              {inTrash ? (
+                <>
+                  <button disabled={busy} onClick={() => run(() => act("client.restore", { ids: picked }), picked.length > 1 ? `${picked.length} clients restaurés` : "Client restauré").then((ok) => ok && setSel([]))} className={`btn-ghost-dark ${SM}`}>
+                    <RotateCcw className="h-4 w-4" /> Restaurer
+                  </button>
+                  <button disabled={busy} onClick={() => setModal({ k: "delclients", ids: picked, purge: true })} className={`btn ${SM} bg-white text-red-700 hover:bg-red-50`}>
+                    <Trash2 className="h-4 w-4" /> Supprimer définitivement
+                  </button>
+                </>
+              ) : (
+                <button disabled={busy} onClick={() => setModal({ k: "delclients", ids: picked })} className={`btn ${SM} bg-white text-violet hover:bg-lavande`}>
+                  <Trash2 className="h-4 w-4" /> Mettre à la corbeille
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+
+        {/* Petits écrans (téléphone, tablette) : une carte par client, rien n'est coupé */}
+        <div className="@5xl:hidden">
+          {cs.length > 0 && (
+            <label className="mb-3 flex w-fit cursor-pointer items-center gap-2.5 rounded-lg px-1 text-sm font-semibold text-nuit/70">
+              <input type="checkbox" className={box} checked={allPicked} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && !allPicked; }} onChange={() => setSel(allPicked ? [] : cs.map((c) => c.id))} />
+              Tout sélectionner
+            </label>
+          )}
+          {!cs.length && <div className="rounded-2xl bg-white ring-1 ring-violet-100"><Empty>{emptyText}</Empty></div>}
+          <ul className="grid gap-3 @xl:grid-cols-2">
+            {cs.map((c) => {
+              const s = stats(c);
+              const on = sel.includes(c.id);
+              return (
+                <li key={c.id} className={`min-w-0 rounded-2xl bg-white p-4 ring-1 transition-colors ${on ? "bg-lavande/60 ring-violet" : "ring-violet-100"}`}>
+                  <div className="flex items-start gap-3">
+                    <input type="checkbox" aria-label={`Sélectionner ${name(c)}`} className={`${box} mt-2.5 shrink-0`} checked={on} onChange={() => toggle(c.id)} />
+                    {avatar(c)}
+                    <div className="min-w-0 flex-1">
+                      <b className={`block break-words font-display text-[15px] leading-snug ${inTrash ? "text-nuit/60" : ""}`}>{name(c)}</b>
+                      <span className="block text-xs text-nuit/50">{since(c)}</span>
+                    </div>
+                    <span className="flex shrink-0 gap-1.5">{tools(c)}</span>
+                  </div>
+                  {(c.full_name || c.email || c.phone) && (
+                    <div className="mt-3 space-y-0.5 border-t border-violet-100/70 pt-3 text-sm">
+                      {c.full_name && <span className="block">{c.full_name}</span>}
+                      {c.email && <span className="block break-all text-xs text-nuit/55">{c.email}</span>}
+                      {c.phone && <span className="block text-xs text-nuit/55">{c.phone}</span>}
+                    </div>
+                  )}
+                  <dl className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-lavande/50 p-2.5 text-center">
+                    {([["Projets", s.projects], ["Facturé", fcfa(s.billed)], ["Reste dû", s.due ? <b key="d" className="text-[#8a5300]">{fcfa(s.due)}</b> : "Rien"]] as const).map(([k, v]) => (
+                      <div key={k} className="min-w-0">
+                        <dt className="font-display text-[10px] font-bold uppercase tracking-wider text-nuit/45">{k}</dt>
+                        <dd className="mt-0.5 break-words text-[13px] font-semibold text-nuit">{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">{actions(c, true)}</div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Grands écrans : le tableau complet */}
+        <div className="hidden @5xl:block">
+          <Table
+            dense
+            empty={!cs.length}
+            emptyText={emptyText}
+            head={[
+              <input key="all" type="checkbox" aria-label="Tout sélectionner" className={box} checked={allPicked} disabled={!cs.length}
+                ref={(el) => { if (el) el.indeterminate = picked.length > 0 && !allPicked; }}
+                onChange={() => setSel(allPicked ? [] : cs.map((c) => c.id))} />,
+              "Client", "Contact", "Projets", "Facturé", "Reste dû", "",
+            ]}
+          >
+            {cs.map((c) => {
+              const s = stats(c);
+              const on = sel.includes(c.id);
+              return (
+                <tr key={c.id} className={on ? "[&>td]:!bg-lavande/70" : ""}>
+                  <td className="w-10"><input type="checkbox" aria-label={`Sélectionner ${name(c)}`} className={box} checked={on} onChange={() => toggle(c.id)} /></td>
+                  <td>
+                    <div className="flex items-center gap-3">
+                      {avatar(c)}
+                      <div className="min-w-0">
+                        <b className={`block font-display text-[15px] ${inTrash ? "text-nuit/60" : ""}`}>{name(c)}</b>
+                        <span className="block whitespace-nowrap text-xs text-nuit/50">{since(c)}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <span className="block">{c.full_name || <span className="text-nuit/40">—</span>}</span>
+                    {c.email && <span className="block max-w-[260px] break-all text-xs text-nuit/50">{c.email}</span>}
+                    {c.phone && <span className="block whitespace-nowrap text-xs text-nuit/50">{c.phone}</span>}
+                  </td>
+                  <td>{s.projects}</td>
+                  <td className="whitespace-nowrap">{fcfa(s.billed)}</td>
+                  <td className="whitespace-nowrap">{s.due ? <b className="text-[#8a5300]">{fcfa(s.due)}</b> : <span className="text-nuit/50">Rien</span>}</td>
+                  <td className="whitespace-nowrap"><div className="flex items-center justify-end gap-1.5">{actions(c, false)}{tools(c)}</div></td>
+                </tr>
+              );
+            })}
+          </Table>
+        </div>
       </>
     );
   }
@@ -1009,8 +1179,68 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
         </Dialog>
       );
     }
+    if (m.k === "editclient") {
+      const c = who(m.id);
+      if (!c) return null;
+      return (
+        <Dialog title="Modifier le client" onClose={close}>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+            run(() => act("client.update", { id: c.id, ...d }), "Client mis à jour").then((ok) => ok && close());
+          }} className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm font-semibold">Nom complet<input name="full_name" defaultValue={c.full_name} maxLength={100} className="field mt-1.5" /></label>
+              <label className="block text-sm font-semibold">Entreprise ou projet<input name="company" defaultValue={c.company} maxLength={100} className="field mt-1.5" /></label>
+            </div>
+            <label className="block text-sm font-semibold">Adresse e-mail<input name="email" type="email" defaultValue={c.email} maxLength={200} className="field mt-1.5" />
+              <span className="mt-1 block text-xs font-normal text-nuit/50">C&apos;est l&apos;adresse qui sert à se connecter : prévenez le client si vous la changez.</span>
+            </label>
+            <label className="block text-sm font-semibold">Téléphone (WhatsApp)<input name="phone" defaultValue={c.phone} maxLength={30} inputMode="tel" className="field mt-1.5" /></label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="btn-ghost" onClick={close}>Annuler</button>
+              <button disabled={busy} className="btn-violet">Enregistrer</button>
+            </div>
+          </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "delclients") {
+      const names = m.ids.map((id) => label(id));
+      const many = m.ids.length > 1;
+      const who_ = many ? `ces ${m.ids.length} clients` : `« ${names[0]} »`;
+      return (
+        <Dialog title={m.purge ? "Supprimer définitivement" : "Mettre à la corbeille"} onClose={close}>
+          <div className="flex gap-4">
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${m.purge ? "bg-red-50 text-red-600" : "bg-lavande text-violet"}`}><Trash2 className="h-5 w-5" /></span>
+            <div className="text-[15px] text-nuit/75">
+              {m.purge ? (
+                <>
+                  <p>Supprimer définitivement {who_} ?</p>
+                  <p className="mt-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700">Leurs projets, devis, factures et messages seront effacés aussi. Cette action est irréversible.</p>
+                </>
+              ) : (
+                <p>Mettre {who_} à la corbeille ? {many ? "Ils" : "Il"} ne pourr{many ? "ont" : "a"} plus se connecter. Vous pourrez {many ? "les" : "le"} restaurer à tout moment depuis la corbeille.</p>
+              )}
+              {many && <p className="mt-2 text-[13px] text-nuit/55">{names.join(", ")}</p>}
+            </div>
+          </div>
+          <div className="mt-6 flex justify-end gap-2">
+            <button className="btn-ghost" onClick={close}>Annuler</button>
+            <button disabled={busy} autoFocus
+              className={m.purge ? "btn bg-red-600 text-white hover:bg-red-700" : "btn-violet"}
+              onClick={() => run(
+                () => act(m.purge ? "client.purge" : "client.trash", { ids: m.ids }),
+                m.purge ? (many ? `${m.ids.length} clients supprimés` : "Client supprimé") : (many ? `${m.ids.length} clients mis à la corbeille` : "Client mis à la corbeille"),
+              ).then((ok) => { if (ok) { setSel([]); close(); } })}>
+              {m.purge ? "Supprimer définitivement" : "Mettre à la corbeille"}
+            </button>
+          </div>
+        </Dialog>
+      );
+    }
     if (m.k === "invoice") {
-      const clients = data!.profiles.filter((p) => p.role === "client");
+      const clients = data!.profiles.filter((p) => p.role === "client" && !p.deleted_at);
       return (
         <Dialog title="Nouvelle facture" onClose={close}>
           <form onSubmit={(e) => {
@@ -1056,28 +1286,47 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     <div>
       <div className="cut cut-lg overflow-hidden rounded-3xl bg-lavande/50 ring-1 ring-violet-100 lg:grid lg:grid-cols-[230px_1fr]">
         <aside className="bg-nuit p-3 text-white/80 lg:flex lg:flex-col lg:p-4">
-          <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10">
-            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-display text-xs font-extrabold ${isTeam ? "bg-violet text-white" : "bg-spark text-nuit"}`}>{isTeam ? "EX" : initials(me.company || me.full_name || me.email)}</span>
-            <div className="min-w-0">
-              <b className="block truncate text-[13.5px] text-white">{isTeam ? "Euliorix" : me.company || me.full_name || me.email}</b>
-              <span className="text-[11.5px] text-white/50">{isTeam ? "Espace équipe" : "Espace client"}</span>
-            </div>
+          <div className="mb-4 flex items-center justify-center rounded-xl bg-white px-4 py-3">
+            <img src="/logo-euliorix-site.png" alt="Euliorix" width={1729} height={418} className="h-8 w-auto" />
           </div>
-          <nav aria-label="Menu de l'espace" className="snap-row -mx-3 flex gap-1 overflow-x-auto px-3 lg:mx-0 lg:flex-1 lg:flex-col lg:overflow-visible lg:px-0">
+          <nav aria-label="Menu de l'espace" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:flex lg:flex-1 lg:flex-col">
             {nav.map((it) => {
               const on = section === it.v || (it.v === "projets" && section === "projet");
               return (
                 <button key={it.v} onClick={() => go(it.v)} aria-current={on ? "page" : undefined}
-                  className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${on ? "bg-spark/15 text-white [&_svg]:text-spark" : "text-white/70 hover:bg-white/5 hover:text-white"}`}>
+                  className={`flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium leading-tight transition-colors [&_svg]:shrink-0 lg:whitespace-nowrap ${on ? "bg-spark/15 text-white [&_svg]:text-spark" : "text-white/70 hover:bg-white/5 hover:text-white"}`}>
                   {it.icon} {it.label}
                   {!!it.n && <span className="ml-auto rounded-full bg-spark px-1.5 font-mono text-[11px] font-bold text-nuit">{it.n}</span>}
                 </button>
               );
             })}
           </nav>
-          <div className="mt-2 flex gap-1 border-t border-white/10 pt-2 lg:flex-col">
+          <div className="mt-3 border-t border-white/10 pt-3">
             {!isTeam && <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-white/60 hover:bg-white/5 hover:text-white"><WhatsAppIcon className="h-[18px] w-[18px]" /> WhatsApp</a>}
-            <button onClick={signOut} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-white/60 hover:bg-white/5 hover:text-white"><LogOut className="h-[18px] w-[18px]" /> Se déconnecter</button>
+            <div className="mt-1 flex items-center gap-3 rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10">
+              <label title="Changer ma photo" className="group relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-full bg-spark/15 ring-2 ring-spark/40">
+                {me.avatar ? (
+                  <img src={me.avatar} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center font-display text-xs font-extrabold text-spark">{initials(isTeam ? me.full_name || me.email : me.company || me.full_name || me.email)}</span>
+                )}
+                <span className="absolute inset-0 flex items-center justify-center bg-nuit/60 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"><Camera className="h-4 w-4 text-white" /></span>
+                <input type="file" accept="image/*" className="sr-only" aria-label="Changer ma photo de profil" onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  try {
+                    const data = await squarePhoto(f);
+                    run(() => act("profile.avatar", { data }), "Photo mise à jour");
+                  } catch { toast("Cette image n'a pas pu être lue"); }
+                }} />
+              </label>
+              <div className="min-w-0 flex-1">
+                <b className="block truncate text-[13.5px] leading-tight text-white">{isTeam ? me.full_name || me.email : me.company || me.full_name || me.email}</b>
+                <span className="mt-0.5 block text-[11.5px] text-white/50">{isTeam ? "Espace équipe" : "Espace client"}</span>
+              </div>
+            </div>
+            <button onClick={signOut} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-spark hover:text-nuit"><LogOut className="h-3.5 w-3.5" /> Se déconnecter</button>
           </div>
         </aside>
         <div className="@container min-w-0 p-4 sm:p-7">
@@ -1095,6 +1344,17 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
       {toastMsg && <div role="status" className="es-toast fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-xl bg-nuit px-5 py-3 text-sm text-white shadow-2xl">{toastMsg}</div>}
     </div>
   );
+}
+
+/** Recadre la photo en carré 160×160 et la compresse en JPEG (quelques dizaines de Ko). */
+async function squarePhoto(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  const c = document.createElement("canvas");
+  c.width = c.height = 160;
+  c.getContext("2d")!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 160, 160);
+  bmp.close();
+  return c.toDataURL("image/jpeg", 0.85);
 }
 
 function QuoteDoc({ q, client }: { q: Quote; client?: Profile }) {
