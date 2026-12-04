@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Check, Minus } from "lucide-react";
-import { comparison, faq, goodToKnow, offers, otherServices, payment } from "@/lib/data";
+import { comparison, faq, goodToKnow, offers, otherServices, payment, sectorGroups } from "@/lib/data";
 import { PageHero } from "@/components/PageHero";
-import { OfferCard } from "@/components/OfferCard";
+import { OfferTabs } from "@/components/OfferTabs";
 import { Stage } from "@/components/AboutMotion";
 import { SectionHeading } from "@/components/SectionHeading";
 import { CtaBanner } from "@/components/CtaBanner";
@@ -10,7 +10,7 @@ import { Configurator } from "@/components/platform/Configurator";
 
 export const metadata: Metadata = {
   title: "Offres et tarifs : site One Page, site dynamique, e-commerce",
-  description: "Nos prix sont affichés : One Page 80 000 FCFA, Site dynamique 120 000 FCFA, E-commerce 350 000 FCFA. Applications, design et maintenance sur devis.",
+  description: "Nos prix sont affichés : One Page 80 000 FCFA, Site dynamique 120 000 FCFA, E-commerce 350 000 FCFA. Sites pour restaurant, hôtel, agence de voyage, et logiciels de gestion pour écoles, hôpitaux, pressings et comptabilité.",
   alternates: { canonical: "/offres" },
 };
 
@@ -26,16 +26,17 @@ export default function OffresPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
-      <PageHero tag="Offres et tarifs" title="Nos offres et nos tarifs" intro="Des prix clairs, affichés, pour que vous sachiez où vous mettez les pieds. Trois formules principales, puis des prestations complémentaires." />
+      <PageHero tag="Offres et tarifs" title="Nos offres et nos tarifs" intro="Des prix clairs, affichés, pour que vous sachiez où vous mettez les pieds. Trois formules principales, des solutions pour votre secteur, puis des prestations complémentaires." />
 
-      {/* Cartes de prix */}
+      {/* Cartes de prix, par famille d'offres */}
       <section className="px-5 py-14 sm:py-20 sm:px-8">
-        <div className="mx-auto grid max-w-6xl items-stretch gap-4 sm:gap-6 lg:grid-cols-3">
-          {offers.map((o, i) => (
-            <Stage key={o.name} className="of-wrap h-full">
-              <OfferCard offer={o} index={i} />
-            </Stage>
-          ))}
+        <div className="mx-auto max-w-6xl">
+          <OfferTabs
+            groups={[
+              { id: "web", tag: "Sites web", intro: "Nos trois formules pour être présent en ligne, de la page unique à la boutique.", offers },
+              ...sectorGroups.map((g) => ({ id: g.id, tag: g.tag, intro: g.intro, offers: g.offers })),
+            ]}
+          />
         </div>
       </section>
 

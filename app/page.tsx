@@ -187,7 +187,7 @@ export default function Home() {
                     <span className={`font-display text-4xl font-extrabold ${o.featured ? "text-white" : "text-violet"}`}>{formatPrice(o.price)}</span>
                     <span className={`ml-1.5 font-display text-sm font-bold ${o.featured ? "text-white/80" : "text-violet"}`}>FCFA</span>
                   </p>
-                  <p className={`mt-1 font-mono text-xs ${o.featured ? "text-violet-300" : "text-violet-500"}`}>Livraison : {o.delay}</p>
+                  <p className={`mt-1 font-display text-xs font-semibold ${o.featured ? "text-violet-300" : "text-violet-500"}`}>Livraison : {o.delay}</p>
                 </Link>
               </Reveal>
             ))}

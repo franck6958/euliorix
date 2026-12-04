@@ -1,9 +1,9 @@
 // Catalogue du simulateur de prix et de l'espace client (démo).
 // Les trois formules reprennent les prix de `offers` : un seul endroit à modifier.
-import { formatPrice, offers } from "./data";
+import { formatPrice, offers, sectorGroups } from "./data";
 
 export type Unit = "fixe" | "mois" | "page";
-export type CatId = "web" | "app" | "design" | "secu" | "suivi";
+export type CatId = "web" | "metier" | "gestion" | "app" | "design" | "secu" | "suivi";
 
 export type Item = {
   id: string;
@@ -27,6 +27,8 @@ export type Cart = Record<string, number>;
 
 export const CATS: { id: CatId; name: string; exclusive?: boolean; hint: string }[] = [
   { id: "web", name: "Sites web", exclusive: true, hint: "Choisissez une formule, puis ajoutez les options utiles." },
+  { id: "metier", name: "Sites métier", exclusive: true, hint: "Un site pensé pour votre secteur. Il remplace une formule de l'onglet Sites web." },
+  { id: "gestion", name: "Applications de gestion", hint: "Logiciels prêts à adapter : le prix final est fixé après l'analyse, sur devis gratuit." },
   { id: "app", name: "Applications", hint: "Projets sur mesure : le prix final est fixé après l'analyse, sur devis gratuit." },
   { id: "design", name: "Design graphique", hint: "Une identité cohérente, avec des fichiers prêts pour le web et l'impression." },
   { id: "secu", name: "Sécurité", hint: "Audit, correction des failles et recommandations expliquées simplement." },
@@ -55,8 +57,25 @@ export function defaultCatalog(): Item[] {
     days: baseMeta[o.name]?.days ?? 21,
     features: o.features,
   }));
+  const weeks = (delay: string) => Number(delay.match(/(\d+)\s*semaines/)?.[1] ?? 3) * 7;
+  const sectors: Item[] = sectorGroups.flatMap((g) =>
+    g.offers.map((o) => ({
+      id: o.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\W+/g, "-"),
+      cat: g.id,
+      base: g.id === "metier",
+      name: o.name,
+      desc: o.pitch,
+      price: o.price,
+      unit: "fixe" as const,
+      from: o.from,
+      delay: o.delay.replace(/^~\s*/, ""),
+      days: weeks(o.delay),
+      features: o.features,
+    })),
+  );
   return [
     ...bases,
+    ...sectors,
     { id: "page", cat: "web", name: "Page supplémentaire", desc: "Au-delà des pages prévues dans la formule", price: 10000, unit: "page", qty: true, toConfirm: true },
     { id: "redaction", cat: "web", name: "Rédaction des textes", desc: "Nous écrivons les textes de vos pages", price: 25000, unit: "fixe", toConfirm: true },
     { id: "bilingue", cat: "web", name: "Version bilingue (français / anglais)", desc: "Toutes les pages traduites, avec un choix de langue", price: 40000, unit: "fixe", toConfirm: true },

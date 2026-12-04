@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
-import { budgets, delays, projectTypes } from "@/lib/data";
+import { budgets, delays, projectTypes, sectorGroups } from "@/lib/data";
 import { Sparkle } from "@/components/Sparkle";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 
@@ -16,7 +16,9 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
   const turnstile = useRef<TurnstileHandle>(null);
 
   const defaultType =
-    initialOffer === "E-commerce" ? "Boutique en ligne" : initialOffer === "Site dynamique" ? "Site dynamique" : initialOffer === "One Page" ? "Site web vitrine" : "";
+    initialOffer === "E-commerce" ? "Boutique en ligne" : initialOffer === "Site dynamique" ? "Site dynamique" : initialOffer === "One Page" ? "Site web vitrine"
+      : sectorGroups[0].offers.some((o) => o.name === initialOffer) ? projectTypes[3]
+      : sectorGroups[1].offers.some((o) => o.name === initialOffer) ? projectTypes[4] : "";
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

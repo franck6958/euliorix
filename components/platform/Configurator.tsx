@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Clock, Code2, Minus, Palette, Plus, Repeat, Shield, Smartphone } from "lucide-react";
+import { ArrowRight, Briefcase, Check, Clock, Code2, Database, Minus, Palette, Plus, Repeat, Shield, Smartphone } from "lucide-react";
 import { whatsappUrl } from "@/lib/data";
 import { CATS, calc, cartSummary, defaultCatalog, fcfa, unitLabel, type Cart, type CatId, type Item } from "@/lib/platform";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 
 const catIcon: Record<CatId, React.ReactNode> = {
   web: <Code2 className="h-4 w-4" />,
+  metier: <Briefcase className="h-4 w-4" />,
+  gestion: <Database className="h-4 w-4" />,
   app: <Smartphone className="h-4 w-4" />,
   design: <Palette className="h-4 w-4" />,
   secu: <Shield className="h-4 w-4" />,
@@ -59,7 +61,8 @@ export function Configurator({
       const next = { ...prev };
       if (next[it.id]) delete next[it.id];
       else {
-        if (it.base && CATS.find((c) => c.id === it.cat)?.exclusive) catalog.filter((x) => x.cat === it.cat && x.base).forEach((x) => delete next[x.id]);
+        // Une seule formule de site à la fois, qu'elle soit dans « Sites web » ou dans « Sites métier ».
+      if (it.base && CATS.find((c) => c.id === it.cat)?.exclusive) catalog.filter((x) => x.base && CATS.find((c) => c.id === x.cat)?.exclusive).forEach((x) => delete next[x.id]);
         next[it.id] = 1;
       }
       return next;
@@ -118,7 +121,7 @@ export function Configurator({
                   <span className="mt-3 font-display text-2xl font-extrabold text-nuit">
                     {fcfa(b.price).replace(" FCFA", "")} <span className="text-xs font-bold text-nuit/50">FCFA</span>
                   </span>
-                  <span className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] text-violet-500"><Clock className="h-3 w-3" /> {b.delay}</span>
+                  <span className="mt-1 inline-flex items-center gap-1 font-display text-[11px] font-semibold text-violet-500"><Clock className="h-3 w-3" /> {b.delay}</span>
                   <ul className="mt-3 space-y-1 text-[13px] text-nuit/70">
                     {b.features?.slice(0, 4).map((f) => (
                       <li key={f} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet" strokeWidth={3} />{f}</li>

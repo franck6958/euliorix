@@ -191,6 +191,7 @@ export const steps = [
 export const offers = [
   {
     name: "One Page",
+    tone: "lavande" as const,
     price: 80000,
     delay: "~ 5 à 7 jours",
     pitch: "Un site d'une seule page, idéal pour se présenter vite et bien.",
@@ -206,6 +207,7 @@ export const offers = [
   },
   {
     name: "Site dynamique",
+    tone: "violet" as const,
     price: 120000,
     delay: "~ 2 à 3 semaines",
     pitch: "Un site complet que vous pouvez modifier vous-même.",
@@ -221,6 +223,7 @@ export const offers = [
   },
   {
     name: "E-commerce",
+    tone: "nuit" as const,
     price: 350000,
     delay: "~ 4 à 6 semaines",
     pitch: "Une boutique en ligne pour vendre vos produits 24h/24.",
@@ -233,6 +236,176 @@ export const offers = [
       "Formation à la prise en main (1 h)",
     ],
     featured: false,
+  },
+];
+
+/** Couleur de la carte : lavande (clair), violet, nuit (foncé) ou spark (orange). */
+export type Tone = "lavande" | "violet" | "nuit" | "spark";
+export type Offer = { name: string; price: number; from?: boolean; delay: string; pitch: string; features: string[]; featured: boolean; tone?: Tone };
+
+// Offres par secteur d'activité, affichées sous les trois formules.
+export const sectorGroups: { id: "metier" | "gestion"; tag: string; title: string; intro: string; offers: Offer[] }[] = [
+  {
+    id: "metier",
+    tag: "Sites métier",
+    title: "Un site pensé pour votre activité",
+    intro: "Des sites prêts pour votre secteur : réservations, paiements et rappels sont déjà prévus. Prix fixe, comme nos formules.",
+    offers: [
+      {
+        name: "Restaurant",
+        tone: "spark" as const,
+        price: 150000,
+        delay: "~ 2 à 3 semaines",
+        pitch: "Votre carte en ligne et les réservations de table, sans appel.",
+        features: [
+          "Menu en ligne avec photos et prix",
+          "Réservation de table en ligne",
+          "Commande à emporter par WhatsApp",
+          "Horaires, plan d'accès et avis clients",
+          "Espace d'administration pour modifier le menu",
+          "Mise en ligne + 1 mois de suivi offert",
+        ],
+        featured: false,
+      },
+      {
+        name: "Site institutionnel",
+        tone: "violet" as const,
+        price: 250000,
+        delay: "~ 3 à 4 semaines",
+        pitch: "Pour les entreprises, associations, ONG et administrations.",
+        features: [
+          "Jusqu'à 12 pages",
+          "Actualités, communiqués et agenda",
+          "Documents à télécharger (rapports, appels d'offres)",
+          "Présentation de l'équipe et de l'organisation",
+          "Version française et anglaise",
+          "Espace d'administration + formation (1 h)",
+        ],
+        featured: false,
+      },
+      {
+        name: "Réservation en ligne",
+        tone: "lavande" as const,
+        price: 250000,
+        delay: "~ 3 à 4 semaines",
+        pitch: "Salons, salles, consultations : vos clients réservent seuls, 24h/24.",
+        features: [
+          "Agenda des disponibilités en temps réel",
+          "Prise de rendez-vous en ligne",
+          "Rappels automatiques par e-mail et WhatsApp",
+          "Acompte payé par Mobile Money",
+          "Tableau de bord des réservations",
+          "Formation à la prise en main (1 h)",
+        ],
+        featured: false,
+      },
+      {
+        name: "Hôtel",
+        tone: "nuit" as const,
+        price: 300000,
+        delay: "~ 3 à 4 semaines",
+        pitch: "Vos chambres en ligne et des réservations sans commission.",
+        features: [
+          "Présentation des chambres, photos et tarifs",
+          "Réservation avec choix des dates",
+          "Paiement Mobile Money et carte bancaire",
+          "Confirmation automatique par e-mail et WhatsApp",
+          "Tableau de bord des réservations et du taux d'occupation",
+          "Version française et anglaise",
+        ],
+        featured: false,
+      },
+      {
+        name: "Agence de voyage",
+        tone: "violet" as const,
+        price: 400000,
+        delay: "~ 4 à 6 semaines",
+        pitch: "Vente de billets de bus en ligne pour vos lignes au Cameroun et en Afrique.",
+        features: [
+          "Lignes, horaires et prix des trajets",
+          "Disponibilité des places en temps réel",
+          "Choix du bus et de la place à la réservation",
+          "Paiement Mobile Money et carte bancaire",
+          "Billet électronique avec QR code, contrôlé à l'embarquement",
+          "Rappel par SMS et WhatsApp 30 min avant le départ",
+          "Gestion des bagages et des colis",
+          "Tableau de bord : remplissage, recettes par ligne et par agence",
+        ],
+        featured: false,
+      },
+    ],
+  },
+  {
+    id: "gestion",
+    tag: "Applications de gestion",
+    title: "Des logiciels pour gérer votre structure",
+    intro: "Chaque structure a ses habitudes : le prix final est fixé après une analyse gratuite de votre besoin.",
+    offers: [
+      {
+        name: "Gestion de pressing",
+        tone: "violet" as const,
+        price: 300000,
+        from: true,
+        delay: "~ 3 à 5 semaines",
+        pitch: "Fini les tickets perdus : chaque vêtement est suivi du dépôt au retrait.",
+        features: [
+          "Enregistrement des dépôts et tickets imprimés",
+          "Suivi de chaque vêtement (lavage, repassage, prêt)",
+          "Message SMS ou WhatsApp « votre linge est prêt »",
+          "Caisse, avances et reste à payer",
+          "Statistiques de chiffre d'affaires",
+        ],
+        featured: false,
+      },
+      {
+        name: "Gestion scolaire",
+        tone: "nuit" as const,
+        price: 750000,
+        from: true,
+        delay: "~ 6 à 8 semaines",
+        pitch: "Élèves, notes, bulletins et frais de scolarité au même endroit.",
+        features: [
+          "Inscriptions, classes et dossiers des élèves",
+          "Saisie des notes et bulletins automatiques",
+          "Suivi des frais de scolarité et relances",
+          "Emplois du temps et absences",
+          "Espace parents (notes, paiements, annonces)",
+        ],
+        featured: false,
+      },
+      {
+        name: "Comptabilité",
+        tone: "spark" as const,
+        price: 900000,
+        from: true,
+        delay: "~ 6 à 10 semaines",
+        pitch: "Une comptabilité conforme au SYSCOHADA, tenue au jour le jour.",
+        features: [
+          "Plan comptable SYSCOHADA",
+          "Journaux, grand livre et balance",
+          "Factures, devis et suivi des paiements",
+          "Déclarations de TVA",
+          "Bilan et compte de résultat",
+        ],
+        featured: false,
+      },
+      {
+        name: "Gestion hospitalière",
+        tone: "violet" as const,
+        price: 1200000,
+        from: true,
+        delay: "~ 8 à 12 semaines",
+        pitch: "Pour les hôpitaux, cliniques et centres de santé.",
+        features: [
+          "Dossiers patients et historique des consultations",
+          "Rendez-vous et file d'attente",
+          "Facturation, caisse et prise en charge des assurances",
+          "Pharmacie et gestion du stock",
+          "Accès par rôle (accueil, médecins, caisse, direction)",
+        ],
+        featured: false,
+      },
+    ],
   },
 ];
 
@@ -360,7 +533,7 @@ export const projects: {
   },
 ];
 
-export const projectTypes = ["Site web vitrine", "Site dynamique", "Boutique en ligne", "Application web", "Application mobile", "Design graphique", "Sécurisation", "Communication digitale", "Autre / je ne sais pas encore"];
+export const projectTypes = ["Site web vitrine", "Site dynamique", "Boutique en ligne", "Site métier (restaurant, hôtel, agence…)", "Application de gestion (école, hôpital, pressing…)", "Application web", "Application mobile", "Design graphique", "Sécurisation", "Communication digitale", "Autre / je ne sais pas encore"];
 export const budgets = ["Moins de 100 000 FCFA", "100 000 à 250 000 FCFA", "250 000 à 500 000 FCFA", "500 000 à 1 000 000 FCFA", "Plus de 1 000 000 FCFA", "Je ne sais pas encore"];
 export const delays = ["Dès que possible", "Dans le mois", "D'ici 2 à 3 mois", "Pas de date précise"];
 
