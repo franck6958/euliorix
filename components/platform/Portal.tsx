@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, Camera, Check, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
-  Pencil, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Trash2, User as UserIcon, Users, X,
+  ArrowLeft, ArrowRight, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
+  Pencil, Phone, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Trash2, User as UserIcon, Users, Wallet, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
 import { STAGES, defaultCatalog, fcfa, linesTotals, quoteLines, type Cart, type QuoteLine } from "@/lib/platform";
@@ -338,6 +338,8 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   const [view, setView] = useState("dash");
   const [modal, setModal] = useState<Modal>(null);
   const [toastMsg, setToast] = useState<string | null>(null);
+  const [openLead, setOpenLead] = useState<string | null>(null);
+  const [stageFilter, setStageFilter] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [ticketSel, setTicketSel] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>([]);
@@ -533,29 +535,76 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   function projectsView() {
     const ps = data!.projects;
     if (isTeam) {
+      const shown = stageFilter === null ? ps : ps.filter((p) => p.stage === stageFilter);
+      const last = STAGES.length - 1;
       return (
-        <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-          {STAGES.map((st, i) => {
-            const col = ps.filter((p) => p.stage === i);
-            return (
-              <div key={st} className="min-h-48 w-56 shrink-0 rounded-2xl bg-lavande p-2.5">
-                <h4 className="flex justify-between px-1.5 pb-2.5 pt-1 font-display text-[11px] font-bold uppercase tracking-wider text-nuit/55">{st}<span>{col.length}</span></h4>
-                {col.map((p) => (
-                  <div key={p.id} className="es-pop mb-2 rounded-xl bg-white p-3 text-[13px] ring-1 ring-violet-100">
-                    <button className="text-left" onClick={() => go(`projet:${p.id}`)}>
-                      <b className="block text-sm text-violet hover:underline">{p.name.split(" · ")[0]}</b>
-                      <span className="text-nuit/60">{label(p.client_id)}</span>
-                    </button>
-                    {p.eta && <p className="mt-1.5 text-[12px] text-nuit/50">Livraison {fdate(p.eta)}</p>}
-                    <div className="mt-2.5 flex gap-1.5">
-                      <button aria-label="Étape précédente" disabled={busy || i === 0} onClick={() => moveStage(p, -1)} className="rounded-lg px-2 py-1 ring-1 ring-violet-100 hover:bg-lavande disabled:opacity-30">←</button>
-                      <button disabled={busy || i === STAGES.length - 1} onClick={() => moveStage(p, 1)} className="flex-1 rounded-lg px-2 py-1 text-xs font-semibold ring-1 ring-violet-100 hover:bg-lavande disabled:opacity-30">Étape suivante →</button>
+        <div className="space-y-5">
+          {/* Pipeline : nombre de projets à chaque étape, cliquable pour filtrer */}
+          <div className="grid grid-cols-3 gap-2 @2xl:grid-cols-6">
+            {STAGES.map((st, i) => {
+              const n = ps.filter((p) => p.stage === i).length;
+              const on = stageFilter === i;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setStageFilter(on ? null : i)}
+                  className={`group relative overflow-hidden rounded-xl p-3 text-left ring-1 transition-all ${on ? "bg-violet text-white ring-violet shadow-lg shadow-violet/20" : "bg-white ring-violet-100 hover:-translate-y-0.5 hover:ring-violet-300"}`}
+                >
+                  <span className="absolute inset-x-0 top-0 flex h-1 gap-0.5">
+                    {STAGES.map((_, k) => <span key={k} className={`flex-1 ${k <= i ? (on ? "bg-spark" : "bg-violet") : on ? "bg-white/20" : "bg-violet-100"}`} />)}
+                  </span>
+                  <span className={`mt-1 block font-display text-2xl font-extrabold ${on ? "text-white" : n ? "text-violet" : "text-nuit/25"}`}>{n}</span>
+                  <span className={`block truncate text-[11.5px] font-semibold ${on ? "text-white/80" : "text-nuit/55"}`}>{i + 1}. {st}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-nuit/60">
+              {stageFilter === null ? <>{ps.length} projet{ps.length > 1 ? "s" : ""} au total</> : <>{shown.length} projet{shown.length > 1 ? "s" : ""} à l&apos;étape <b className="text-nuit">{STAGES[stageFilter]}</b></>}
+            </p>
+            {stageFilter !== null && <button type="button" onClick={() => setStageFilter(null)} className="text-sm font-semibold text-violet hover:underline">Voir tous les projets</button>}
+          </div>
+
+          {shown.length ? (
+            <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+              {shown.map((p) => {
+                const pct = Math.round((p.stage / last) * 100);
+                return (
+                  <div key={p.id} className="es-pop flex flex-col rounded-2xl bg-white p-4 ring-1 ring-violet-100 transition-shadow hover:shadow-lg hover:shadow-violet/10">
+                    <div className="flex items-start justify-between gap-3">
+                      <button className="min-w-0 text-left" onClick={() => go(`projet:${p.id}`)}>
+                        <b className="block truncate font-display text-[15px] text-violet hover:underline">{p.name.split(" · ")[0]}</b>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-nuit/60">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-spark/20 text-[9px] font-extrabold text-[#8a5300]">{initials(label(p.client_id))}</span>
+                          <span className="truncate">{label(p.client_id)}</span>
+                        </span>
+                      </button>
+                      {p.stage >= last ? <Badge tone="ok">{STAGES[p.stage]}</Badge> : <Badge tone="info">{STAGES[p.stage]}</Badge>}
+                    </div>
+                    <div className="mt-4">
+                      <div className="mb-1.5 flex justify-between text-[11.5px] text-nuit/50"><span>Étape {p.stage + 1} sur {STAGES.length}</span><span className="font-semibold text-violet">{pct} %</span></div>
+                      <Progress value={pct} />
+                    </div>
+                    <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-nuit/55"><Clock className="h-3.5 w-3.5" />{p.eta ? <>Livraison prévue le {fdate(p.eta)}</> : <>Démarré le {fdate(p.start_date)}</>}</p>
+                    <div className="mt-4 flex gap-2 border-t border-violet-100 pt-3">
+                      <button aria-label="Revenir à l'étape précédente" title="Étape précédente" disabled={busy || p.stage === 0} onClick={() => moveStage(p, -1)} className="flex h-9 w-9 items-center justify-center rounded-lg ring-1 ring-violet-100 hover:bg-lavande disabled:opacity-30"><ArrowLeft className="h-4 w-4" /></button>
+                      <button disabled={busy || p.stage >= last} onClick={() => moveStage(p, 1)} className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-violet text-[13px] font-semibold text-white transition-colors hover:bg-spark hover:text-nuit disabled:bg-lavande disabled:text-nuit/40">
+                        {p.stage >= last ? "Projet terminé" : <>Passer à « {STAGES[p.stage + 1]} » <ArrowRight className="h-3.5 w-3.5" /></>}
+                      </button>
                     </div>
                   </div>
-                ))}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          ) : (
+            <Card>
+              <Empty>{stageFilter === null ? "Pas encore de projet. Un projet est créé automatiquement dès qu'un client signe un devis." : `Aucun projet à l'étape « ${STAGES[stageFilter]} ».`}</Empty>
+            </Card>
+          )}
         </div>
       );
     }
@@ -793,26 +842,51 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
 
   function leadsView() {
     return (
-      <Table head={["Contact", "Demande", "Reçue le", "Statut", ""]} empty={!data!.leads.length}>
-        {data!.leads.map((l) => (
-          <tr key={l.id}>
-            <td><b>{l.name}</b><div className="text-xs text-nuit/50">{l.email}</div><div className="text-xs text-nuit/50">{l.phone}</div></td>
-            <td className="max-w-md">
-              <span className="text-xs font-semibold text-violet">{[l.project_type, l.budget, l.delay].filter(Boolean).join(" · ")}</span>
-              <p className="line-clamp-4 whitespace-pre-wrap text-[13px]">{l.message}</p>
-            </td>
-            <td className="whitespace-nowrap">{fdate(l.created_at)}</td>
-            <td>{l.status === "nouveau" ? <Badge tone="info">Nouveau</Badge> : l.status === "contacte" ? <Badge tone="warn">Contacté</Badge> : <Badge tone="ok">Devenu client</Badge>}</td>
-            <td className="whitespace-nowrap text-right">
-              {l.phone && <a className={`btn-ghost ${SM}`} target="_blank" rel="noopener noreferrer" href={`https://wa.me/${l.phone.replace(/\D/g, "")}`} aria-label="WhatsApp"><WhatsAppIcon className="h-4 w-4" /></a>}{" "}
-              {l.status !== "converti" && (
-                <button className={`${l.status === "nouveau" ? "btn-ghost" : "btn-violet"} ${SM}`} disabled={busy} onClick={() => run(() => act("lead.status", { id: l.id, status: l.status === "nouveau" ? "contacte" : "converti" }))}>
-                  {l.status === "nouveau" ? "Contacté" : "Devenu client"}
-                </button>
-              )}
-            </td>
-          </tr>
-        ))}
+      <Table head={["Contact", "Projet", "Message", "Statut", ""]} empty={!data!.leads.length} emptyText="Aucune demande reçue pour le moment.">
+        {data!.leads.map((l) => {
+          const open = openLead === l.id;
+          const type = l.project_type.replace(/s*(.*)s*$/, "");
+          return (
+            <tr key={l.id} className="[&>td]:!align-top">
+              <td className="w-[180px] max-w-[180px]">
+                <b className="block truncate text-[14px] text-nuit">{l.name}</b>
+                {l.email && <a href={`mailto:${l.email}`} className="mt-1 flex items-center gap-1.5 truncate text-xs text-nuit/55 hover:text-violet"><Mail className="h-3 w-3 shrink-0" />{l.email}</a>}
+                {l.phone && <span className="mt-0.5 flex items-center gap-1.5 text-xs text-nuit/55"><Phone className="h-3 w-3 shrink-0" />{l.phone}</span>}
+              </td>
+              <td className="w-[165px]">
+                {type && <span title={l.project_type} className="inline-block rounded-md bg-lavande px-2 py-0.5 text-xs font-semibold text-violet">{type}</span>}
+                {l.budget && <span className="mt-1.5 flex items-center gap-1.5 text-xs text-nuit/60"><Wallet className="h-3 w-3 shrink-0" />{l.budget}</span>}
+                {l.delay && <span className="mt-0.5 flex items-center gap-1.5 text-xs text-nuit/60"><Clock className="h-3 w-3 shrink-0" />{l.delay}</span>}
+              </td>
+              <td className="min-w-[220px]">
+                <p className={`whitespace-pre-line text-[13px] leading-relaxed text-nuit/80 ${open ? "" : "line-clamp-2"}`}>{l.message || "—"}</p>
+                {l.message && l.message.length > 90 && (
+                  <button type="button" onClick={() => setOpenLead(open ? null : l.id)} className="mt-1 text-xs font-semibold text-violet hover:underline">
+                    {open ? "Réduire" : "Lire tout"}
+                  </button>
+                )}
+              </td>
+              <td className="whitespace-nowrap">
+                {l.status === "nouveau" ? <Badge tone="info">Nouveau</Badge> : l.status === "contacte" ? <Badge tone="warn">Contacté</Badge> : <Badge tone="ok">Devenu client</Badge>}
+                <span className="mt-1.5 block text-xs text-nuit/50">Reçue le {fdate(l.created_at)}</span>
+              </td>
+              <td>
+                <div className="flex items-center justify-end gap-2">
+                  {l.phone && (
+                    <a className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#128C7E] ring-1 ring-violet-100 transition-colors hover:bg-[#25D366]/10" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${l.phone.replace(/D/g, "")}`} aria-label={`Écrire à ${l.name} sur WhatsApp`} title="WhatsApp">
+                      <WhatsAppIcon className="h-4 w-4" />
+                    </a>
+                  )}
+                  {l.status !== "converti" && (
+                    <button className={`${l.status === "nouveau" ? "btn-ghost" : "btn-violet"} ${SM} whitespace-nowrap`} disabled={busy} onClick={() => run(() => act("lead.status", { id: l.id, status: l.status === "nouveau" ? "contacte" : "converti" }))}>
+                      {l.status === "nouveau" ? "Marquer contacté" : "Devenu client"}
+                    </button>
+                  )}
+                </div>
+              </td>
+            </tr>
+          );
+        })}
       </Table>
     );
   }
