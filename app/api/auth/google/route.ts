@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
+import { publicOrigin } from "@/lib/origin";
 
 export const runtime = "nodejs";
 
 /** Redirige vers Google. Le jeton « state » protège le retour contre les falsifications. */
 export async function GET(req: Request) {
-  const origin = new URL(req.url).origin;
+  const origin = publicOrigin(req);
   const id = process.env.GOOGLE_CLIENT_ID;
   if (!id) return NextResponse.redirect(`${origin}/espace-client?erreur=google#mon-espace`);
   const state = randomBytes(16).toString("base64url");

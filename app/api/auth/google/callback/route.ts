@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createProfile, createSession, findByEmail } from "@/lib/auth";
+import { publicOrigin } from "@/lib/origin";
 
 export const runtime = "nodejs";
 
 /** Retour de Google : vérifie « state », échange le code, puis ouvre la session. */
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const origin = url.origin;
+  const origin = publicOrigin(req);
   const fail = () => NextResponse.redirect(`${origin}/espace-client?erreur=google#mon-espace`);
   const jar = await cookies();
   const expected = jar.get("g_state")?.value;
