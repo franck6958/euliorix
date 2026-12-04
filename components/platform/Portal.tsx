@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
-  Pencil, Phone, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Trash2, User as UserIcon, Users, Wallet, X,
+  Pencil, Phone, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Send, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
 import { STAGES, defaultCatalog, fcfa, linesTotals, quoteLines, type Cart, type QuoteLine } from "@/lib/platform";
@@ -23,8 +23,9 @@ type Payment = { id: string; number: string | null; invoice_id: string; client_i
 type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
 type Msg = { id: string; ticket_id: string; author_id: string; from_team: boolean; body: string; created_at: string };
 type Ticket = { id: string; client_id: string; subject: string; status: "ouvert" | "resolu"; created_at: string; messages: Msg[] };
-type Lead = { id: string; name: string; email: string; phone: string; project_type: string; budget: string; delay: string; message: string; status: "nouveau" | "contacte" | "converti"; created_at: string };
-type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; tickets: Ticket[]; leads: Lead[]; online: boolean };
+type Lead = { id: string; name: string; email: string; phone: string; project_type: string; budget: string; delay: string; message: string; status: "nouveau" | "contacte" | "converti"; created_at: string; deleted_at?: string | null };
+type Draft = { id: string; client_id: string; kind: string; facts: string; subject: string; body: string; status: "brouillon" | "envoye" | "ignore"; by_ai: number; created_at: string; sent_at: string | null };
+type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; tickets: Ticket[]; leads: Lead[]; online: boolean; drafts?: Draft[]; ai?: boolean };
 
 type Modal =
   | { k: "sign"; id: string }
@@ -32,7 +33,6 @@ type Modal =
   | { k: "howpay"; id: string }
   | { k: "receipt"; id: string }
   | { k: "payments"; id: string }
-  | { k: "markpaid"; id: string }
   | { k: "modifs"; id: string }
   | { k: "deliver"; pid: string }
   | { k: "note"; pid: string }
@@ -41,6 +41,7 @@ type Modal =
   | { k: "newquote"; client: string }
   | { k: "editclient"; id: string }
   | { k: "delclients"; ids: string[]; purge?: boolean }
+  | { k: "purgelead"; id: string }
   | null;
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -56,7 +57,8 @@ const ONLINE = [
   { v: "MTN MoMo", logo: "MoMo", cls: "bg-[#ffcc00] text-nuit" },
   { v: "Carte Visa / Mastercard", logo: "VISA", cls: "bg-[#1a1f71] text-white" },
 ] as const;
-const MANUAL = ["Espèces", "Orange Money", "MTN MoMo", "Carte Visa / Mastercard", "Virement"];
+/** Dépôts que le client peut signaler (avec la référence de la transaction). */
+const DEPOSIT = ["Orange Money", "MTN MoMo", "Virement"];
 const ERR: [RegExp, string][] = [
   [/signups not allowed|user not found/i, "Aucun espace n'existe encore avec ces informations. Choisissez « Créer mon espace »."],
   [/rate limit|too many|security purposes/i, "Trop de demandes en peu de temps. Réessayez dans quelques minutes."],
@@ -350,9 +352,19 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   const [data, setData] = useState<Data | null>(initial);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState("dash");
+  // Après un rechargement via le bouton, on revient sur la même rubrique.
+  useEffect(() => {
+    const v = sessionStorage.getItem("es-view");
+    if (v) {
+      sessionStorage.removeItem("es-view");
+      setView(v);
+    }
+  }, []);
   const [modal, setModal] = useState<Modal>(null);
   const [toastMsg, setToast] = useState<string | null>(null);
   const [openLead, setOpenLead] = useState<string | null>(null);
+  const [aTab, setATab] = useState<Draft["status"]>("envoye");
+  const [aEdit, setAEdit] = useState<Record<string, { subject: string; body: string }>>({});
   // Retour de la page de paiement NotchPay : message, puis ouverture du reçu.
   const payBack = useRef(false);
   useEffect(() => {
@@ -420,6 +432,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   const [ticketSel, setTicketSel] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>([]);
   const [cTab, setCTab] = useState<"actifs" | "corbeille">("actifs");
+  const [lTab, setLTab] = useState<"actives" | "corbeille">("actives");
   const [cQuery, setCQuery] = useState("");
 
   const load = useCallback(async () => {
@@ -437,13 +450,12 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   // Notifications : cloche, compteurs du menu et son. Une nouvelle notification recharge aussi les données.
   const notif = useNotifications(load);
   const [refreshing, setRefreshing] = useState(false);
-  /** Bouton « Actualiser » : recharge les données et les notifications, avec un retour visible. */
-  async function refreshAll() {
+  /** Bouton « Actualiser » : recharge tout le site (page, données, notifications). */
+  function refreshAll() {
     if (refreshing) return;
     setRefreshing(true);
-    await Promise.all([load(), notif.refresh().catch(() => undefined), new Promise((r) => setTimeout(r, 600))]);
-    setRefreshing(false);
-    toast("Votre espace est à jour");
+    try { sessionStorage.setItem("es-view", view); } catch {}
+    window.location.reload();
   }
 
   function toast(m: string) {
@@ -507,7 +519,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   const ic = "h-[18px] w-[18px]";
   const n = isTeam
     ? {
-        leads: data.leads.filter((l) => l.status === "nouveau").length,
+        leads: data.leads.filter((l) => l.status === "nouveau" && !l.deleted_at).length,
         devis: data.quotes.filter((q) => q.status === "demande").length,
         support: data.tickets.filter((t) => t.status === "ouvert" && !t.messages.at(-1)?.from_team).length,
       }
@@ -525,6 +537,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
         { v: "devis", icon: <FileText className={ic} />, label: "Devis", n: n.devis },
         { v: "factures", icon: <Receipt className={ic} />, label: "Factures" },
         { v: "support", icon: <MessageCircle className={ic} />, label: "Messages", n: (n as { support: number }).support },
+        { v: "assistant", icon: <Sparkles className={ic} />, label: "Assistant IA" },
       ]
     : [
         { v: "dash", icon: <Home className={ic} />, label: "Accueil" },
@@ -602,10 +615,11 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     const billed = sumOf(data!.invoices);
     const cashed = paidOf(data!.invoices);
     const late = data!.invoices.filter((i) => i.status === "a_payer" && i.due < T);
+    const deposits = data!.invoices.filter((i) => pendingOf(i).length > 0);
     const toPrepare = data!.quotes.filter((q) => q.status === "demande");
-    const newLeads = data!.leads.filter((l) => l.status === "nouveau");
+    const newLeads = data!.leads.filter((l) => l.status === "nouveau" && !l.deleted_at);
     const waiting = data!.tickets.filter((t) => t.status === "ouvert" && !t.messages.at(-1)?.from_team);
-    const nothing = !late.length && !toPrepare.length && !newLeads.length && !waiting.length;
+    const nothing = !late.length && !deposits.length && !toPrepare.length && !newLeads.length && !waiting.length;
     return (
       <>
         <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
@@ -620,7 +634,8 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
             {newLeads.map((l) => <Todo key={l.id} tone="g" icon={<Inbox className="h-5 w-5" />} title={`Demande du site : ${l.name}`} sub={`${l.project_type || "Projet"} · ${fdate(l.created_at)}`} action={<button className={`btn-ghost ${SM}`} onClick={() => go("demandes")}>Voir</button>} />)}
             {toPrepare.map((q) => <Todo key={q.id} tone="v" icon={<FileText className="h-5 w-5" />} title={`Devis ${q.number} demandé par ${label(q.client_id)}`} sub={q.lines.map((l) => l.name).join(", ")} action={<button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "quote", id: q.id })}>Vérifier</button>} />)}
             {waiting.map((t) => <Todo key={t.id} tone="v" icon={<MessageCircle className="h-5 w-5" />} title={`Message de ${label(t.client_id)}`} sub={t.subject} action={<button className={`btn-ghost ${SM}`} onClick={() => { setTicketSel(t.id); go("support"); }}>Répondre</button>} />)}
-            {late.map((i) => <Todo key={i.id} tone="o" icon={<Receipt className="h-5 w-5" />} title={`${i.number} en retard`} sub={`${label(i.client_id)} · ${fcfa(i.amount)}`} action={<button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "markpaid", id: i.id })}>Encaisser</button>} />)}
+            {deposits.map((i) => <Todo key={`d${i.id}`} tone="v" icon={<Receipt className="h-5 w-5" />} title={`Dépôt à vérifier · ${i.number}`} sub={`${label(i.client_id)} · ${fcfa(pendingOf(i).reduce((n, p) => n + p.amount, 0))}`} action={<button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "payments", id: i.id })}>Vérifier</button>} />)}
+            {late.map((i) => <Todo key={i.id} tone="o" icon={<Receipt className="h-5 w-5" />} title={`${i.number} en retard`} sub={`${label(i.client_id)} · reste ${fcfa(leftOf(i))} · en attente du dépôt du client`} action={<button className={`btn-ghost ${SM}`} onClick={() => go("factures")}>Voir</button>} />)}
             {nothing && <Empty>Tout est à jour.</Empty>}
           </div>
         </Card>
@@ -966,9 +981,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
                         <Receipt className="h-4 w-4" /> {isTeam && pend.length ? "Vérifier" : ok.length > 1 ? `Reçus (${ok.length})` : "Reçu"}
                       </button>
                     )}
-                    {left > 0 && (isTeam
-                      ? <button className={`btn-violet ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "markpaid", id: i.id })}>Encaisser</button>
-                      : <button className={`btn-spark ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>)}
+                    {left > 0 && !isTeam && <button className={`btn-spark ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>}
                   </div>
                 </td>
               </tr>
@@ -1066,53 +1079,172 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   }
 
   function leadsView() {
+    const trash = data!.leads.filter((l) => l.deleted_at);
+    const inTrash = lTab === "corbeille";
+    const list = inTrash ? trash : data!.leads.filter((l) => !l.deleted_at);
+    const leadBtn = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-violet-100 transition-colors";
     return (
-      <Table head={["Contact", "Projet", "Message", "Statut", ""]} empty={!data!.leads.length} emptyText="Aucune demande reçue pour le moment.">
-        {data!.leads.map((l) => {
-          const open = openLead === l.id;
-          const type = l.project_type.replace(/s*(.*)s*$/, "");
-          return (
-            <tr key={l.id} className="[&>td]:!align-top">
-              <td className="w-[180px] max-w-[180px]">
-                <b className="block truncate text-[14px] text-nuit">{l.name}</b>
-                {l.email && <a href={`mailto:${l.email}`} className="mt-1 flex items-center gap-1.5 truncate text-xs text-nuit/55 hover:text-violet"><Mail className="h-3 w-3 shrink-0" />{l.email}</a>}
-                {l.phone && <span className="mt-0.5 flex items-center gap-1.5 text-xs text-nuit/55"><Phone className="h-3 w-3 shrink-0" />{l.phone}</span>}
-              </td>
-              <td className="w-[165px]">
-                {type && <span title={l.project_type} className="inline-block rounded-md bg-lavande px-2 py-0.5 text-xs font-semibold text-violet">{type}</span>}
-                {l.budget && <span className="mt-1.5 flex items-center gap-1.5 text-xs text-nuit/60"><Wallet className="h-3 w-3 shrink-0" />{l.budget}</span>}
-                {l.delay && <span className="mt-0.5 flex items-center gap-1.5 text-xs text-nuit/60"><Clock className="h-3 w-3 shrink-0" />{l.delay}</span>}
-              </td>
-              <td className="min-w-[220px]">
-                <p className={`whitespace-pre-line text-[13px] leading-relaxed text-nuit/80 ${open ? "" : "line-clamp-2"}`}>{l.message || "—"}</p>
-                {l.message && l.message.length > 90 && (
-                  <button type="button" onClick={() => setOpenLead(open ? null : l.id)} className="mt-1 text-xs font-semibold text-violet hover:underline">
-                    {open ? "Réduire" : "Lire tout"}
-                  </button>
-                )}
-              </td>
-              <td className="whitespace-nowrap">
-                {l.status === "nouveau" ? <Badge tone="info">Nouveau</Badge> : l.status === "contacte" ? <Badge tone="warn">Contacté</Badge> : <Badge tone="ok">Devenu client</Badge>}
-                <span className="mt-1.5 block text-xs text-nuit/50">Reçue le {fdate(l.created_at)}</span>
-              </td>
-              <td>
-                <div className="flex items-center justify-end gap-2">
-                  {l.phone && (
-                    <a className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#128C7E] ring-1 ring-violet-100 transition-colors hover:bg-[#25D366]/10" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${l.phone.replace(/D/g, "")}`} aria-label={`Écrire à ${l.name} sur WhatsApp`} title="WhatsApp">
-                      <WhatsAppIcon className="h-4 w-4" />
-                    </a>
-                  )}
-                  {l.status !== "converti" && (
-                    <button className={`${l.status === "nouveau" ? "btn-ghost" : "btn-violet"} ${SM} whitespace-nowrap`} disabled={busy} onClick={() => run(() => act("lead.status", { id: l.id, status: l.status === "nouveau" ? "contacte" : "converti" }))}>
-                      {l.status === "nouveau" ? "Marquer contacté" : "Devenu client"}
+      <>
+        <div role="tablist" className="mb-4 flex w-full rounded-full bg-lavande p-1 sm:inline-flex sm:w-auto">
+          {(["actives", "corbeille"] as const).map((t) => {
+            const on = lTab === t;
+            const count = t === "actives" ? data!.leads.length - trash.length : trash.length;
+            return (
+              <button key={t} role="tab" aria-selected={on} onClick={() => setLTab(t)} className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2 font-display text-sm font-semibold transition-colors sm:flex-none ${on ? "bg-violet text-white" : "text-violet hover:bg-white/70"}`}>
+                {t === "actives" ? <Inbox className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+                {t === "actives" ? "Demandes" : "Corbeille"}
+                <span className={`rounded-full px-1.5 text-[11px] font-bold ${on ? "bg-white/20" : "bg-white"}`}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+        {inTrash && trash.length > 0 && <p className="mb-3 text-[13px] text-nuit/55">Restaurez une demande à tout moment, ou supprimez-la définitivement.</p>}
+        <Table head={["Contact", "Projet", "Message", "Statut", ""]} empty={!list.length} emptyText={inTrash ? "La corbeille est vide." : "Aucune demande reçue pour le moment."}>
+          {list.map((l) => {
+            const open = openLead === l.id;
+            const type = l.project_type.replace(/\s*\(.*\)\s*$/, "");
+            return (
+              <tr key={l.id} className={`[&>td]:!align-top ${inTrash ? "opacity-75" : ""}`}>
+                <td className="w-[180px] max-w-[180px]">
+                  <b className="block truncate text-[14px] text-nuit">{l.name}</b>
+                  {l.email && <a href={`mailto:${l.email}`} className="mt-1 flex items-center gap-1.5 truncate text-xs text-nuit/55 hover:text-violet"><Mail className="h-3 w-3 shrink-0" />{l.email}</a>}
+                  {l.phone && <span className="mt-0.5 flex items-center gap-1.5 text-xs text-nuit/55"><Phone className="h-3 w-3 shrink-0" />{l.phone}</span>}
+                </td>
+                <td className="w-[165px]">
+                  {type && <span title={l.project_type} className="inline-block rounded-md bg-lavande px-2 py-0.5 text-xs font-semibold text-violet">{type}</span>}
+                  {l.budget && <span className="mt-1.5 flex items-center gap-1.5 text-xs text-nuit/60"><Wallet className="h-3 w-3 shrink-0" />{l.budget}</span>}
+                  {l.delay && <span className="mt-0.5 flex items-center gap-1.5 text-xs text-nuit/60"><Clock className="h-3 w-3 shrink-0" />{l.delay}</span>}
+                </td>
+                <td className="min-w-[220px]">
+                  <p className={`whitespace-pre-line text-[13px] leading-relaxed text-nuit/80 ${open ? "" : "line-clamp-2"}`}>{l.message || "—"}</p>
+                  {l.message && l.message.length > 90 && (
+                    <button type="button" onClick={() => setOpenLead(open ? null : l.id)} className="mt-1 text-xs font-semibold text-violet hover:underline">
+                      {open ? "Réduire" : "Lire tout"}
                     </button>
                   )}
-                </div>
-              </td>
-            </tr>
+                </td>
+                <td className="whitespace-nowrap">
+                  {l.status === "nouveau" ? <Badge tone="info">Nouveau</Badge> : l.status === "contacte" ? <Badge tone="warn">Contacté</Badge> : <Badge tone="ok">Devenu client</Badge>}
+                  <span className="mt-1.5 block text-xs text-nuit/50">{inTrash ? `Supprimée le ${fdate(l.deleted_at!)}` : `Reçue le ${fdate(l.created_at)}`}</span>
+                </td>
+                <td>
+                  <div className="flex items-center justify-end gap-2">
+                    {l.phone && (
+                      <a className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#128C7E] ring-1 ring-violet-100 transition-colors hover:bg-[#25D366]/10" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${l.phone.replace(/\D/g, "")}`} aria-label={`Écrire à ${l.name} sur WhatsApp`} title="WhatsApp">
+                        <WhatsAppIcon className="h-4 w-4" />
+                      </a>
+                    )}
+                    {inTrash ? (
+                      <>
+                        <button disabled={busy} className={`btn-ghost ${SM} whitespace-nowrap`} onClick={() => run(() => act("lead.restore", { ids: [l.id] }), "Demande restaurée")}><RotateCcw className="h-4 w-4" /> Restaurer</button>
+                        <button disabled={busy} title="Supprimer définitivement" aria-label="Supprimer définitivement" className={`${leadBtn} text-red-600 hover:bg-red-50 hover:ring-red-200`} onClick={() => setModal({ k: "purgelead", id: l.id })}><Trash2 className="h-4 w-4" /></button>
+                      </>
+                    ) : l.status !== "converti" && (
+                      <button className={`${l.status === "nouveau" ? "btn-ghost" : "btn-violet"} ${SM} whitespace-nowrap`} disabled={busy} onClick={() => run(() => act("lead.status", { id: l.id, status: l.status === "nouveau" ? "contacte" : "converti" }))}>
+                        {l.status === "nouveau" ? "Marquer contacté" : "Devenu client"}
+                      </button>
+                    )}
+                    {!inTrash && <button disabled={busy} title="Mettre à la corbeille" aria-label="Mettre à la corbeille" className={`${leadBtn} text-nuit/50 hover:bg-red-50 hover:text-red-600 hover:ring-red-200`} onClick={() => run(() => act("lead.trash", { ids: [l.id] }), "Demande mise à la corbeille")}><Trash2 className="h-4 w-4" /></button>}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </Table>
+      </>
+    );
+  }
+
+  function assistantView() {
+    const KIND: Record<string, string> = {
+      facture_retard: "Facture en retard", facture_echeance: "Échéance proche", devis_attente: "Devis non signé",
+      validation_attente: "Élément à valider", suivi_livraison: "Prise de nouvelles",
+    };
+    const drafts = data!.drafts ?? [];
+    const list = drafts.filter((d) => d.status === aTab);
+    const count = (t: Draft["status"]) => drafts.filter((d) => d.status === t).length;
+    const who = (id: string) => data!.profiles.find((p) => p.id === id);
+    const val = (d: Draft) => aEdit[d.id] ?? { subject: d.subject, body: d.body };
+    const set = (d: Draft, k: "subject" | "body", v: string) => setAEdit((e) => ({ ...e, [d.id]: { ...val(d), [k]: v } }));
+    const field = "w-full rounded-lg bg-white px-3 py-2 text-[14px] text-nuit ring-1 ring-violet-100 outline-none focus:ring-2 focus:ring-violet disabled:bg-lavande/40";
+    const tabs: [Draft["status"], string][] = [["envoye", "Envoyés"], ["brouillon", "En attente"], ["ignore", "Ignorés"]];
+    return (
+      <div className="space-y-4">
+        <Card className="p-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet text-white"><Sparkles className="h-5 w-5" /></span>
+            <p className="flex-1 text-[13.5px] leading-relaxed text-nuit/70">
+              L'assistant repère les clients à qui écrire (facture en retard ou proche de l'échéance, devis non signé, élément à valider, prise de nouvelles après la mise en ligne) puis rédige et envoie un message.
+              <b className="text-nuit"> L'envoi est automatique</b> : le message arrive dans l'espace client et par e-mail. Tous les envois sont gardés ici.
+            </p>
+            <button className={`btn-violet ${SM} shrink-0 whitespace-nowrap`} disabled={busy}
+              onClick={() => run(async () => { const r = await act("assistant.scan"); if (!r.error) { const c = Number((r as { sent?: number }).sent ?? 0); toast(c ? `${c} message${c > 1 ? "s" : ""} envoyé${c > 1 ? "s" : ""}` : "Aucun client à relancer pour le moment"); setATab("envoye"); } return r; })}>
+              <RefreshCw className="h-4 w-4" /> Analyser maintenant
+            </button>
+          </div>
+          {!data!.ai && (
+            <p className="mt-3 rounded-lg bg-spark/15 px-3 py-2 text-[13px] text-[#8a5300]">
+              L'IA n'est pas encore branchée (clé ANTHROPIC_API_KEY absente) : les messages proposés sont des modèles à personnaliser.
+            </p>
+          )}
+        </Card>
+
+        <div className="flex flex-wrap gap-1.5">
+          {tabs.map(([t, l]) => (
+            <button key={t} onClick={() => setATab(t)}
+              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 font-display text-[13px] font-semibold transition-colors ${aTab === t ? "bg-violet text-white" : "bg-white text-nuit/70 ring-1 ring-violet-100 hover:bg-lavande"}`}>
+              {l}<span className={`rounded-full px-1.5 text-[11px] ${aTab === t ? "bg-white/20" : "bg-lavande text-violet"}`}>{count(t)}</span>
+            </button>
+          ))}
+        </div>
+
+        {!list.length && (
+          <Card><Empty>{aTab === "brouillon" ? "Aucun message en attente. Un message n'arrive ici que si son envoi automatique a échoué." : aTab === "envoye" ? "Aucun message envoyé pour le moment. L'assistant analyse les comptes plusieurs fois par jour." : "Aucun message ignoré."}</Empty></Card>
+        )}
+
+        {list.map((d) => {
+          const c = who(d.client_id);
+          const v = val(d);
+          const edit = d.status === "brouillon";
+          const phone = (c?.phone || "").replace(/\D/g, "");
+          return (
+            <Card key={d.id} className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <b className="font-display text-[15px] text-nuit">{c ? c.company || c.full_name || c.email : "Client supprimé"}</b>
+                <Badge tone={d.kind === "facture_retard" ? "err" : d.kind === "suivi_livraison" ? "info" : "warn"}>{KIND[d.kind] ?? d.kind}</Badge>
+                {!d.by_ai && <Badge tone="mut">Modèle</Badge>}
+                <span className="ml-auto text-xs text-nuit/50">{d.status === "envoye" && d.sent_at ? `Envoyé le ${fdate(d.sent_at)}` : `Proposé le ${fdate(d.created_at)}`}</span>
+              </div>
+              {d.facts && <p className="mt-2 whitespace-pre-line rounded-lg bg-lavande/40 px-3 py-2 text-[12.5px] leading-relaxed text-nuit/65">{d.facts}</p>}
+              <label className="mt-3 block text-xs font-semibold text-nuit/60">Objet
+                <input className={`${field} mt-1`} value={v.subject} disabled={!edit} onChange={(e) => set(d, "subject", e.target.value)} />
+              </label>
+              <label className="mt-3 block text-xs font-semibold text-nuit/60">Message
+                <textarea className={`${field} mt-1 min-h-[180px] resize-y leading-relaxed`} value={v.body} disabled={!edit} onChange={(e) => set(d, "body", e.target.value)} />
+              </label>
+              <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                {edit && (
+                  <>
+                    <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => act("assistant.ignore", { id: d.id }), "Message ignoré")}>Ignorer</button>
+                    {phone && (
+                      <a className={`btn-ghost ${SM} !text-[#128C7E]`} target="_blank" rel="noopener noreferrer" href={`https://wa.me/${phone}?text=${encodeURIComponent(v.body)}`} title="Ouvre WhatsApp avec le message prêt à envoyer">
+                        <WhatsAppIcon className="h-4 w-4" /> WhatsApp
+                      </a>
+                    )}
+                    <button className={`btn-violet ${SM}`} disabled={busy || !v.subject.trim() || !v.body.trim()}
+                      onClick={() => run(async () => { const r = await act("assistant.send", { id: d.id, ...v }); if (!r.error) toast((r as { mailed?: boolean }).mailed ? "Message envoyé dans l'espace client et par e-mail" : "Message envoyé dans l'espace client"); return r; })}>
+                      <Send className="h-4 w-4" /> Envoyer
+                    </button>
+                  </>
+                )}
+                {d.status === "ignore" && (
+                  <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => act("assistant.restore", { id: d.id }), "Message remis à valider")}><RotateCcw className="h-4 w-4" /> Remettre à valider</button>
+                )}
+              </div>
+            </Card>
           );
         })}
-      </Table>
+      </div>
     );
   }
 
@@ -1311,12 +1443,12 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
 
   /* ----- Contenu ----- */
   const titles: Record<string, string> = isTeam
-    ? { dash: "Tableau de bord", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages des clients" }
+    ? { dash: "Tableau de bord", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages des clients", assistant: "Assistant IA" }
     : { dash: me.full_name ? `Bonjour ${me.full_name.split(" ")[0]}` : "Bonjour", projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
 
   let content: React.ReactNode;
   if (section === "projet") content = projectDetail(param);
-  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView }[section] || teamDash)();
+  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView, assistant: assistantView }[section] || teamDash)();
   else content = ({
     dash: clientDash, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView, compte: accountView,
     commander: () => (
@@ -1372,7 +1504,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     if (m.k === "howpay") {
       const i = data!.invoices.find((x) => x.id === m.id);
       if (!i) return null;
-      return <PayDialog inv={i} online={data!.online} onClose={close} busy={busy} onDeclare={(d) => run(() => act("payment.declare", { invoice: i.id, ...d }), "Merci ! Nous vérifions votre paiement, puis votre reçu apparaît ici.").then(close)} />;
+      return <PayDialog inv={i} online={data!.online} onClose={close} busy={busy} onDeclare={(d) => run(() => act("payment.declare", { invoice: i.id, ...d }), "Merci ! Nous vérifions votre dépôt, puis votre reçu apparaît ici.").then(close)} />;
     }
     if (m.k === "payments") {
       const i = data!.invoices.find((x) => x.id === m.id);
@@ -1381,19 +1513,25 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
       return (
         <Dialog title={`Paiements · ${i.number}`} onClose={close}>
           <InvoiceSummary inv={i} />
+          {isTeam && pendingOf(i).length > 0 && (
+            <p className="mt-4 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">
+              Cherchez chaque référence dans vos relevés Orange Money, MTN MoMo ou bancaires. Confirmez seulement si la transaction y apparaît avec le bon montant ; sinon, refusez.
+            </p>
+          )}
           <ul className="mt-4 space-y-2">
             {list.length ? list.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl p-3 ring-1 ring-violet-100">
                 <span className="min-w-0 flex-1">
                   <b className="block font-display text-[15px]">{fcfa(p.amount)}</b>
                   <span className="text-xs text-nuit/55">{p.method} · {fdate(p.verified_at || p.created_at)}{p.note ? ` · ${p.note}` : ""}</span>
+                  {p.channel === "manuel" && p.reference && <span className="mt-0.5 block text-xs">Réf. transaction : <b className="font-mono tracking-wide">{p.reference}</b></span>}
                 </span>
                 {p.status === "verifie" ? (
                   <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "receipt", id: p.id })}><Receipt className="h-4 w-4" /> Reçu {p.number}</button>
                 ) : isTeam ? (
                   <span className="flex gap-2">
-                    <button disabled={busy} className={`btn-ghost ${SM}`} onClick={() => run(() => act("payment.reject", { id: p.id }), "Paiement refusé")}>Refuser</button>
-                    <button disabled={busy} className={`btn-violet ${SM}`} onClick={() => run(() => act("payment.verify", { id: p.id }), "Paiement vérifié, le reçu est disponible")}><Check className="h-4 w-4" /> Argent reçu</button>
+                    <button disabled={busy} className={`btn-ghost ${SM}`} onClick={() => run(() => act("payment.reject", { id: p.id }), "Dépôt refusé, le client est prévenu")}>Pas reçu, refuser</button>
+                    <button disabled={busy} className={`btn-violet ${SM}`} onClick={() => run(() => act("payment.verify", { id: p.id }), "Dépôt confirmé, le reçu est disponible")}><Check className="h-4 w-4" /> Reçu, confirmer</button>
                   </span>
                 ) : <Badge tone="warn">En vérification</Badge>}
               </li>
@@ -1414,29 +1552,6 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
             <button className={`btn-violet ${SM}`} onClick={() => window.print()}><Printer className="h-4 w-4" /> Imprimer ou enregistrer en PDF</button>
             {!isTeam && leftOf(i) > 0 && <button className={`btn-spark ${SM}`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer le solde</button>}
           </div>
-        </Dialog>
-      );
-    }
-    if (m.k === "markpaid") {
-      const i = data!.invoices.find((x) => x.id === m.id);
-      if (!i) return null;
-      return (
-        <Dialog title={`Encaisser ${i.number}`} onClose={close}>
-          <InvoiceSummary inv={i} who={label(i.client_id)} />
-          <form className="mt-4" onSubmit={(e) => {
-            e.preventDefault();
-            const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-            run(() => act("payment.record", { invoice: i.id, amount: Number(d.amount), method: d.method, note: d.note }), "Paiement enregistré, le reçu est disponible").then(close);
-          }}>
-            <AmountPicker left={leftOf(i)} />
-            <label className="mt-4 block text-sm font-semibold">Payé par
-              <select name="method" className="field mt-1.5">{MANUAL.map((x) => <option key={x}>{x}</option>)}</select>
-            </label>
-            <label className="mt-3 block text-sm font-semibold">Remarque <span className="font-normal text-nuit/45">(facultatif)</span>
-              <input name="note" maxLength={300} placeholder="Par exemple : référence de la transaction" className="field mt-1.5" />
-            </label>
-            <button disabled={busy} className="btn-violet mt-5 w-full">Enregistrer le paiement</button>
-          </form>
         </Dialog>
       );
     }
@@ -1524,6 +1639,28 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
               <button disabled={busy} className="btn-violet">Enregistrer</button>
             </div>
           </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "purgelead") {
+      const l = data!.leads.find((x) => x.id === m.id);
+      if (!l) return null;
+      return (
+        <Dialog title="Supprimer définitivement" onClose={close}>
+          <div className="flex gap-4">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600"><Trash2 className="h-5 w-5" /></span>
+            <div className="text-[15px] text-nuit/75">
+              <p>Supprimer définitivement la demande de « {l.name} » ?</p>
+              <p className="mt-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700">Ses coordonnées et son message seront effacés. Cette action est irréversible.</p>
+            </div>
+          </div>
+          <div className="mt-6 flex justify-end gap-2">
+            <button className="btn-ghost" onClick={close}>Annuler</button>
+            <button disabled={busy} autoFocus className="btn bg-red-600 text-white hover:bg-red-700"
+              onClick={() => run(() => act("lead.purge", { ids: [l.id] }), "Demande supprimée").then((ok) => { if (ok) close(); })}>
+              Supprimer définitivement
+            </button>
+          </div>
         </Dialog>
       );
     }
@@ -1659,7 +1796,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
             )}
             <h2 className="flex-1 text-xl font-bold sm:text-2xl">{titles[section] || ""}</h2>
             <NotificationBell n={notif} onOpen={go} />
-            <button onClick={refreshAll} disabled={refreshing} aria-busy={refreshing} aria-label="Actualiser" title="Actualiser" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 transition-colors hover:bg-lavande hover:text-violet disabled:cursor-wait"><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-violet" : ""}`} /></button>
+            <button onClick={refreshAll} disabled={refreshing} aria-busy={refreshing} aria-label="Recharger la page" title="Recharger la page" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 transition-colors hover:bg-lavande hover:text-violet disabled:cursor-wait"><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-violet" : ""}`} /></button>
           </div>
           <div key={view} className="es-view">{content}</div>
         </div>
@@ -1854,7 +1991,7 @@ function AmountPicker({ left, value, onChange }: { left: number; value?: number;
 }
 
 /** Fenêtre « Payer la facture » : en ligne (NotchPay) ou, déjà payé autrement, le signaler. */
-function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; online: boolean; onClose: () => void; busy: boolean; onDeclare: (d: { amount: number; method: string; note: string }) => void }) {
+function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; online: boolean; onClose: () => void; busy: boolean; onDeclare: (d: { amount: number; method: string; reference: string }) => void }) {
   const left = leftOf(inv);
   const [amount, setAmount] = useState(left);
   const [method, setMethod] = useState<string>(ONLINE[0].v);
@@ -1909,19 +2046,20 @@ function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; on
         <form className="mt-4" onSubmit={(e) => {
           e.preventDefault();
           const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-          onDeclare({ amount: Number(d.amount), method: d.method, note: d.note });
+          onDeclare({ amount: Number(d.amount), method: d.method, reference: d.reference });
         }}>
           <p className="mb-3 rounded-xl bg-lavande/60 px-4 py-3 text-[13px] text-nuit/75">
-            Vous avez envoyé l&apos;argent par transfert Orange Money ou MTN MoMo au <b className="whitespace-nowrap">{site.phone}</b>, ou payé en espèces ? Indiquez-le ici : nous vérifions, puis votre reçu apparaît dans votre espace.
+            Vous avez envoyé l&apos;argent par transfert Orange Money ou MTN MoMo au <b className="whitespace-nowrap">{site.phone}</b>, ou par virement ? Signalez votre dépôt ici avec sa référence : nous la retrouvons dans nos relevés, puis votre reçu apparaît dans votre espace.
           </p>
           <AmountPicker left={left} />
           <label className="mt-4 block text-sm font-semibold">Comment avez-vous payé ?
-            <select name="method" className="field mt-1.5">{["Orange Money", "MTN MoMo", "Espèces", "Virement"].map((x) => <option key={x}>{x}</option>)}</select>
+            <select name="method" className="field mt-1.5">{DEPOSIT.map((x) => <option key={x}>{x}</option>)}</select>
           </label>
-          <label className="mt-3 block text-sm font-semibold">Référence du transfert <span className="font-normal text-nuit/45">(facultatif)</span>
-            <input name="note" maxLength={300} placeholder="Le code reçu par SMS après le transfert" className="field mt-1.5" />
+          <label className="mt-3 block text-sm font-semibold">Référence de la transaction
+            <input name="reference" required minLength={4} maxLength={80} autoComplete="off" placeholder="Le code reçu par SMS (ou sur l'avis de virement)" className="field mt-1.5" />
           </label>
-          <button disabled={busy} className="btn-violet mt-5 w-full !py-3.5 text-base">Signaler mon paiement</button>
+          <p className="mt-1.5 text-[12px] text-nuit/50">Sans référence exacte, nous ne pouvons pas retrouver votre dépôt.</p>
+          <button disabled={busy} className="btn-violet mt-5 w-full !py-3.5 text-base">Signaler mon dépôt</button>
         </form>
       )}
     </Dialog>

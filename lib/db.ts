@@ -139,6 +139,22 @@ const SCHEMA = [
     read_at text
   )`,
   `create index if not exists notifications_user on notifications(user_id, read_at, created_at)`,
+  // Assistant IA : messages proposés aux clients, envoyés seulement après validation de l'équipe.
+  `create table if not exists ai_drafts (
+    id text primary key,
+    client_id text not null references profiles(id) on delete cascade,
+    kind text not null,
+    ref_key text not null,
+    facts text not null default '',
+    subject text not null,
+    body text not null,
+    status text not null default 'brouillon' check (status in ('brouillon','envoye','ignore')),
+    by_ai integer not null default 0,
+    created_at text not null,
+    sent_at text,
+    sent_by text
+  )`,
+  `create index if not exists ai_drafts_ref on ai_drafts(ref_key, created_at)`,
 ];
 
 export function db() {
@@ -158,6 +174,7 @@ export function ensureSchema() {
       // Colonnes ajoutées après coup sur une base existante (erreur ignorée si elles existent déjà).
       .then(() => db().execute("alter table profiles add column deleted_at text").catch(() => undefined))
       .then(() => db().execute("alter table profiles add column avatar text").catch(() => undefined))
+      .then(() => db().execute("alter table leads add column deleted_at text").catch(() => undefined))
       .then(() => undefined)
       .catch((e) => {
         ready = null;

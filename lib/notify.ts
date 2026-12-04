@@ -2,7 +2,7 @@
 // Chaque notification est rattachée à une rubrique du menu, ce qui donne les compteurs à côté de chaque rubrique.
 import { all, now, one, run, uid } from "./db";
 
-export type Section = "demandes" | "clients" | "projets" | "devis" | "factures" | "support" | "dash";
+export type Section = "demandes" | "clients" | "projets" | "devis" | "factures" | "support" | "assistant" | "dash";
 
 export type Notification = { id: string; section: Section; title: string; body: string; link: string; created_at: string; read_at: string | null };
 

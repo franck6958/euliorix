@@ -1,5 +1,6 @@
-// Paiements des factures : en ligne (NotchPay : Orange Money, MTN MoMo, carte) ou hors ligne (espèces, transfert…).
+// Paiements des factures : en ligne (NotchPay : Orange Money, MTN MoMo, carte) ou par dépôt (transfert, virement).
 // Côté serveur uniquement. Une facture peut être réglée en plusieurs fois ; seuls les paiements vérifiés comptent.
+// Seul le client crée un paiement : l'équipe ne fait que confirmer (argent reçu) ou refuser (rien reçu) un dépôt signalé.
 import { all, nextNumber, now, one, run, uid } from "./db";
 import { notifyUser } from "./notify";
 
@@ -7,8 +8,8 @@ const API = "https://api.notchpay.co";
 
 /** Moyens proposés au client pour payer en ligne. */
 export const ONLINE_METHODS = ["Orange Money", "MTN MoMo", "Carte Visa / Mastercard"] as const;
-/** Moyens que l'équipe peut enregistrer à la main. */
-export const MANUAL_METHODS = ["Espèces", "Orange Money", "MTN MoMo", "Carte Visa / Mastercard", "Virement"] as const;
+/** Dépôts que le client peut signaler : ils laissent une référence de transaction que l'équipe retrouve dans ses relevés. */
+export const DEPOSIT_METHODS = ["Orange Money", "MTN MoMo", "Virement"] as const;
 /** Montant minimal d'un paiement, en FCFA. */
 export const MIN_PAYMENT = 100;
 
@@ -49,14 +50,13 @@ export async function checkAmount(invoiceId: string, amount: number) {
   return b;
 }
 
-/** Enregistre un paiement (vérifié tout de suite s'il est saisi par l'équipe). Renvoie son identifiant. */
-export async function addPayment(p: { invoiceId: string; clientId: string; amount: number; method: string; channel: "manuel" | "notchpay"; verifiedBy?: string; note?: string; reference?: string }) {
+/** Enregistre un paiement, toujours en attente de confirmation. Renvoie son identifiant. */
+export async function addPayment(p: { invoiceId: string; clientId: string; amount: number; method: string; channel: "manuel" | "notchpay"; note?: string; reference?: string }) {
   const id = uid();
   await run(
     "insert into payments(id, invoice_id, client_id, amount, method, channel, status, reference, note, created_at) values (?,?,?,?,?,?,'en_attente',?,?,?)",
     [id, p.invoiceId, p.clientId, Math.round(p.amount), p.method, p.channel, p.reference ?? null, (p.note || "").slice(0, 300), now()],
   );
-  if (p.verifiedBy) await markVerified(id, p.verifiedBy);
   return id;
 }
 

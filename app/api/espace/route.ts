@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import type { InValue } from "@libsql/client";
 import { currentUser, type Profile } from "@/lib/auth";
 import { afterAction } from "@/lib/notify";
+import { aiEnabled, maybeScan, scan, sendDraft } from "@/lib/assistant";
 import { STAGES } from "@/lib/platform";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
-import { MANUAL_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, notchpayEnabled, recheckPending } from "@/lib/payments";
+import { DEPOSIT_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, notchpayEnabled, recheckPending } from "@/lib/payments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,9 @@ export async function GET() {
     team ? all<Record<string, unknown>>("select * from leads order by created_at desc") : Promise.resolve([]),
     all<Record<string, unknown>>(`select * from payments${mine} order by created_at`, a),
   ]);
+  // Assistant IA (équipe seulement) : analyse automatique en arrière-plan, au plus toutes les 6 heures.
+  const drafts = team ? await all<Record<string, unknown>>("select * from ai_drafts order by created_at desc limit 200") : [];
+  if (team) void maybeScan().catch(() => undefined);
 
   return NextResponse.json({
     user: { id: me.id },
@@ -58,6 +62,8 @@ export async function GET() {
       online: notchpayEnabled(),
       tickets: tickets.map((t) => ({ ...t, messages: messages.filter((m) => m.ticket_id === t.id).map((m) => ({ ...m, from_team: bool(m.from_team) })) })),
       leads,
+      drafts,
+      ai: team ? aiEnabled() : false,
     },
   });
 }
@@ -173,6 +179,25 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     await run("insert into messages(id, ticket_id, author_id, from_team, body, created_at) values (?,?,?,?,?,?)", [uid(), t.id, me.id, me.role === "equipe" ? 1 : 0, body, now()]);
     await run("update tickets set status = 'ouvert' where id = ?", [t.id]);
   },
+  /* ----- Assistant IA : l'équipe relit chaque message avant l'envoi ----- */
+  async "assistant.scan"(me) {
+    needTeam(me);
+    return await scan();
+  },
+  async "assistant.send"(me, b) {
+    needTeam(me);
+    const r = await sendDraft(String(b.id), me.id, txt(b.subject, 200), txt(b.body, 5000));
+    if ("error" in r) throw new Refus(r.error);
+    return r;
+  },
+  async "assistant.ignore"(me, b) {
+    needTeam(me);
+    await run("update ai_drafts set status = 'ignore', sent_at = ?, sent_by = ? where id = ? and status = 'brouillon'", [now(), me.id, String(b.id)]);
+  },
+  async "assistant.restore"(me, b) {
+    needTeam(me);
+    await run("update ai_drafts set status = 'brouillon', sent_at = null, sent_by = null where id = ? and status = 'ignore'", [String(b.id)]);
+  },
   async "ticket.resolve"(me, b) {
     const t = await ticketAllowed(me, b.id);
     await run("update tickets set status = 'resolu' where id = ?", [t.id]);
@@ -199,6 +224,25 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     const status = ["nouveau", "contacte", "converti"].includes(String(b.status)) ? String(b.status) : null;
     if (!status) throw new Refus("Statut invalide");
     await run("update leads set status = ? where id = ?", [status, String(b.id)]);
+  },
+  // Corbeille des demandes : on peut les restaurer, puis les supprimer définitivement depuis la corbeille.
+  async "lead.trash"(me, b) {
+    needTeam(me);
+    const ids = idList(b.ids);
+    const r = await run(`update leads set deleted_at = ? where id in (${ids.map(() => "?").join(",")}) and deleted_at is null`, [now(), ...ids]);
+    return { count: r.rowsAffected };
+  },
+  async "lead.restore"(me, b) {
+    needTeam(me);
+    const ids = idList(b.ids);
+    const r = await run(`update leads set deleted_at = null where id in (${ids.map(() => "?").join(",")})`, ids);
+    return { count: r.rowsAffected };
+  },
+  async "lead.purge"(me, b) {
+    needTeam(me);
+    const ids = idList(b.ids);
+    const r = await run(`delete from leads where id in (${ids.map(() => "?").join(",")}) and deleted_at is not null`, ids);
+    return { count: r.rowsAffected };
   },
 
   /* ----- Clients (équipe) : modifier, corbeille, restauration, suppression définitive ----- */
@@ -322,23 +366,22 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
   },
 
   /* ----- Paiements ----- */
-  // L'équipe enregistre un paiement reçu (espèces, transfert…) : il est vérifié tout de suite.
-  async "payment.record"(me, b) {
-    needTeam(me);
-    const method = MANUAL_METHODS.find((m) => m === b.method);
-    if (!method) throw new Refus("Moyen de paiement inconnu");
-    const { inv } = await checkAmount(String(b.invoice), Math.round(Number(b.amount)));
-    await addPayment({ invoiceId: inv.id, clientId: inv.client_id, amount: Math.round(Number(b.amount)), method, channel: "manuel", verifiedBy: me.id, note: txt(b.note, 300) });
-  },
-  // Le client signale un paiement fait hors du site (transfert Orange Money / MTN MoMo, espèces) : l'équipe le vérifiera.
+  // Seul le client signale un dépôt (transfert Orange Money / MTN MoMo, virement) avec la référence de la transaction.
+  // L'équipe ne crée jamais de paiement : elle retrouve la transaction dans ses relevés, puis confirme ou refuse.
   async "payment.declare"(me, b) {
+    if (me.role === "equipe") throw new Refus("Seul le client peut signaler un dépôt.");
     const inv = await one<{ client_id: string }>("select client_id from invoices where id = ?", [String(b.invoice)]);
     if (!inv || inv.client_id !== me.id) throw new Refus("Facture introuvable");
-    const method = MANUAL_METHODS.find((m) => m === b.method);
-    if (!method) throw new Refus("Moyen de paiement inconnu");
+    const method = DEPOSIT_METHODS.find((m) => m === b.method);
+    if (!method) throw new Refus("Choisissez comment vous avez envoyé l'argent.");
+    const reference = txt(b.reference, 80).replace(/\s+/g, " ").trim();
+    if (reference.length < 4) throw new Refus("Indiquez la référence de la transaction (le code reçu par SMS ou sur l'avis de virement).");
+    // Une même transaction ne peut servir qu'une fois.
+    if (await one("select id from payments where lower(reference) = lower(?) and status <> 'refuse'", [reference])) throw new Refus("Cette référence de transaction a déjà été signalée.");
     await checkAmount(String(b.invoice), Math.round(Number(b.amount)));
-    await addPayment({ invoiceId: String(b.invoice), clientId: me.id, amount: Math.round(Number(b.amount)), method, channel: "manuel", note: txt(b.note, 300) });
+    await addPayment({ invoiceId: String(b.invoice), clientId: me.id, amount: Math.round(Number(b.amount)), method, channel: "manuel", reference, note: txt(b.note, 300) });
   },
+  // L'équipe a retrouvé la transaction dans son système : l'argent est arrivé.
   async "payment.verify"(me, b) {
     needTeam(me);
     const p = await one<{ invoice_id: string; amount: number }>("select invoice_id, amount from payments where id = ? and status = 'en_attente' and channel = 'manuel'", [String(b.id)]);
@@ -346,6 +389,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     await checkAmount(p.invoice_id, Number(p.amount));
     await markVerified(String(b.id), me.id);
   },
+  // La transaction n'apparaît pas dans le système : le dépôt n'est pas arrivé.
   async "payment.reject"(me, b) {
     needTeam(me);
     await markRefused(String(b.id), me.id);
