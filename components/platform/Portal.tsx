@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
-  Pencil, Phone, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Send, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
+  Pencil, Phone, PiggyBank, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Send, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
 import { STAGES, defaultCatalog, fcfa, linesTotals, quoteLines, type Cart, type QuoteLine } from "@/lib/platform";
 import { fdate, initials } from "@/lib/demo";
 import { Configurator } from "./Configurator";
+import { ComptaView, type LedgerRow } from "./Compta";
 import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { NotificationBell, useNotifications } from "./Notifications";
@@ -25,7 +26,7 @@ type Msg = { id: string; ticket_id: string; author_id: string; from_team: boolea
 type Ticket = { id: string; client_id: string; subject: string; status: "ouvert" | "resolu"; created_at: string; messages: Msg[] };
 type Lead = { id: string; name: string; email: string; phone: string; project_type: string; budget: string; delay: string; message: string; status: "nouveau" | "contacte" | "converti"; created_at: string; deleted_at?: string | null };
 type Draft = { id: string; client_id: string; kind: string; facts: string; subject: string; body: string; status: "brouillon" | "envoye" | "ignore"; by_ai: number; created_at: string; sent_at: string | null };
-type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; tickets: Ticket[]; leads: Lead[]; online: boolean; drafts?: Draft[]; ai?: boolean };
+type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; tickets: Ticket[]; leads: Lead[]; online: boolean; drafts?: Draft[]; ai?: boolean; ledger?: LedgerRow[] };
 
 type Modal =
   | { k: "sign"; id: string }
@@ -536,6 +537,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
         { v: "projets", icon: <Folder className={ic} />, label: "Projets" },
         { v: "devis", icon: <FileText className={ic} />, label: "Devis", n: n.devis },
         { v: "factures", icon: <Receipt className={ic} />, label: "Factures" },
+        { v: "compta", icon: <PiggyBank className={ic} />, label: "Comptabilité" },
         { v: "support", icon: <MessageCircle className={ic} />, label: "Messages", n: (n as { support: number }).support },
         { v: "assistant", icon: <Sparkles className={ic} />, label: "Assistant IA" },
       ]
@@ -1441,14 +1443,30 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     );
   }
 
+  function comptaView() {
+    const clients = data!.profiles.filter((p) => p.role === "client").map((p) => ({ id: p.id, name: label(p.id) }));
+    return (
+      <ComptaView
+        invoices={data!.invoices}
+        ledger={data!.ledger ?? []}
+        clients={clients}
+        busy={busy}
+        onSave={(r) => run(() => act("ledger.save", r), r.id ? "Opération modifiée" : r.kind === "entree" ? "Entrée enregistrée" : "Dépense enregistrée")}
+        onDelete={(id) => run(() => act("ledger.delete", { id }), "Opération supprimée")}
+        onRecur={() => run(() => act("ledger.recur"), "Charges fixes du mois ajoutées")}
+        onOpenInvoices={() => go("factures")}
+      />
+    );
+  }
+
   /* ----- Contenu ----- */
   const titles: Record<string, string> = isTeam
-    ? { dash: "Tableau de bord", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages des clients", assistant: "Assistant IA" }
+    ? { dash: "Tableau de bord", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA" }
     : { dash: me.full_name ? `Bonjour ${me.full_name.split(" ")[0]}` : "Bonjour", projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
 
   let content: React.ReactNode;
   if (section === "projet") content = projectDetail(param);
-  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView, assistant: assistantView }[section] || teamDash)();
+  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), compta: comptaView, support: supportView, assistant: assistantView }[section] || teamDash)();
   else content = ({
     dash: clientDash, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView, compte: accountView,
     commander: () => (

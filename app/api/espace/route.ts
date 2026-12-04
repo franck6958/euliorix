@@ -5,6 +5,7 @@ import { afterAction } from "@/lib/notify";
 import { aiEnabled, maybeScan, scan, sendDraft } from "@/lib/assistant";
 import { STAGES } from "@/lib/platform";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
+import { ACCOUNTS, isCategory, type LedgerKind } from "@/lib/compta";
 import { DEPOSIT_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, notchpayEnabled, recheckPending } from "@/lib/payments";
 
 export const runtime = "nodejs";
@@ -40,6 +41,8 @@ export async function GET() {
   ]);
   // Assistant IA (équipe seulement) : analyse automatique en arrière-plan, au plus toutes les 6 heures.
   const drafts = team ? await all<Record<string, unknown>>("select * from ai_drafts order by created_at desc limit 200") : [];
+  // Comptabilité (équipe seulement).
+  const ledger = team ? await all<Record<string, unknown>>("select * from ledger order by date desc, created_at desc") : [];
   if (team) void maybeScan().catch(() => undefined);
 
   return NextResponse.json({
@@ -63,6 +66,7 @@ export async function GET() {
       tickets: tickets.map((t) => ({ ...t, messages: messages.filter((m) => m.ticket_id === t.id).map((m) => ({ ...m, from_team: bool(m.from_team) })) })),
       leads,
       drafts,
+      ledger: ledger.map((l) => ({ ...l, recurring: bool(l.recurring) })),
       ai: team ? aiEnabled() : false,
     },
   });
@@ -281,6 +285,12 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     const m = ids.map(() => "?").join(",");
     const q = (sql: string, args: InValue[] = ids) => ({ sql, args });
     await db().batch([
+      // L'argent déjà encaissé reste dans la comptabilité, sous forme d'entrée du journal.
+      q(`insert into ledger(id, kind, amount, category, label, method, date, client_id, note, recurring, created_at, created_by)
+         select 'pay-' || p.id, 'entree', p.amount, 'Paiement client', coalesce(i.number, 'Facture') || ' · ' || coalesce(nullif(pr.company, ''), nullif(pr.full_name, ''), pr.email, 'Client supprimé'),
+                p.method, substr(coalesce(p.verified_at, p.created_at), 1, 10), null, 'Client supprimé de la plateforme', 0, ?, ?
+         from payments p left join invoices i on i.id = p.invoice_id left join profiles pr on pr.id = p.client_id
+         where p.status = 'verifie' and p.client_id in (${m})`, [now(), me.id, ...ids]),
       q(`delete from messages where ticket_id in (select id from tickets where client_id in (${m}))`),
       q(`delete from tickets where client_id in (${m})`),
       q(`delete from deliverables where project_id in (select id from projects where client_id in (${m}))`),
@@ -393,5 +403,53 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
   async "payment.reject"(me, b) {
     needTeam(me);
     await markRefused(String(b.id), me.id);
+  },
+
+  /* ----- Comptabilité (équipe) ----- */
+  // Ajoute ou modifie une opération (entrée ou dépense).
+  async "ledger.save"(me, b) {
+    needTeam(me);
+    const kind = (b.kind === "entree" ? "entree" : b.kind === "sortie" ? "sortie" : "") as LedgerKind | "";
+    if (!kind) throw new Refus("Choisissez entrée ou dépense.");
+    const amount = Math.round(Number(String(b.amount ?? "").replace(/[\s  ]/g, "")));
+    if (!Number.isFinite(amount) || amount < 1 || amount > 10_000_000_000) throw new Refus("Indiquez un montant valide.");
+    const category = txt(b.category, 60);
+    if (!isCategory(kind, category)) throw new Refus("Choisissez une catégorie.");
+    const label = txt(b.label, 200);
+    if (!label) throw new Refus("Décrivez l'opération en quelques mots.");
+    const method = (ACCOUNTS as readonly string[]).includes(String(b.method)) ? String(b.method) : "Espèces";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date)) ? String(b.date) : todayISO();
+    const client = b.client ? String(b.client) : null;
+    if (client && !(await one("select id from profiles where id = ? and role = 'client'", [client]))) throw new Refus("Client introuvable");
+    const args = [kind, amount, category, label, method, date, client, txt(b.note, 500), b.recurring ? 1 : 0];
+    if (b.id) {
+      const r = await run("update ledger set kind = ?, amount = ?, category = ?, label = ?, method = ?, date = ?, client_id = ?, note = ?, recurring = ? where id = ?", [...args, String(b.id)]);
+      if (!r.rowsAffected) throw new Refus("Opération introuvable");
+    } else {
+      await run("insert into ledger(kind, amount, category, label, method, date, client_id, note, recurring, id, created_at, created_by) values (?,?,?,?,?,?,?,?,?,?,?,?)", [...args, uid(), now(), me.id]);
+    }
+  },
+  async "ledger.delete"(me, b) {
+    needTeam(me);
+    const r = await run("delete from ledger where id = ?", [String(b.id)]);
+    if (!r.rowsAffected) throw new Refus("Opération introuvable");
+  },
+  // Charges fixes : recopie ce mois-ci chaque dépense marquée « tous les mois » qui n'y est pas encore.
+  async "ledger.recur"(me) {
+    needTeam(me);
+    const month = todayISO().slice(0, 7);
+    const rows = await all<{ kind: string; amount: number; category: string; label: string; method: string; note: string }>(
+      `select l.kind, l.amount, l.category, l.label, l.method, l.note from ledger l
+       where l.recurring = 1 and substr(l.date, 1, 7) < ?
+         and l.date = (select max(x.date) from ledger x where x.recurring = 1 and x.label = l.label and x.category = l.category)
+         and not exists (select 1 from ledger y where y.label = l.label and y.category = l.category and substr(y.date, 1, 7) = ?)
+       group by l.label, l.category`,
+      [month, month],
+    );
+    for (const r of rows) {
+      await run("insert into ledger(id, kind, amount, category, label, method, date, client_id, note, recurring, created_at, created_by) values (?,?,?,?,?,?,?,null,?,1,?,?)",
+        [uid(), r.kind, r.amount, r.category, r.label, r.method, todayISO(), r.note, now(), me.id]);
+    }
+    return { count: rows.length };
   },
 };

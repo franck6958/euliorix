@@ -155,6 +155,24 @@ const SCHEMA = [
     sent_by text
   )`,
   `create index if not exists ai_drafts_ref on ai_drafts(ref_key, created_at)`,
+  // Comptabilité : argent qui entre et qui sort, saisi par l'équipe.
+  // Les paiements clients vérifiés n'y sont pas recopiés (ils sont lus dans « payments »),
+  // sauf quand le client est supprimé définitivement : ils y sont alors conservés pour garder des comptes justes.
+  `create table if not exists ledger (
+    id text primary key,
+    kind text not null check (kind in ('entree','sortie')),
+    amount integer not null check (amount > 0),
+    category text not null,
+    label text not null,
+    method text not null default 'Espèces',
+    date text not null,
+    client_id text,
+    note text not null default '',
+    recurring integer not null default 0,
+    created_at text not null,
+    created_by text
+  )`,
+  `create index if not exists ledger_date on ledger(date)`,
 ];
 
 export function db() {
