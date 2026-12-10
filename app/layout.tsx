@@ -55,7 +55,7 @@ export const viewport: Viewport = { themeColor: "#5F1D6D", width: "device-width"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr" suppressHydrationWarning className={`${sora.variable} ${inter.variable} ${mono.variable}`}>
-      <body>
+      <body suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
         <JsonLd data={siteGraph()} />
         <Header />
