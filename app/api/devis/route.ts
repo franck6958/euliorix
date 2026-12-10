@@ -5,31 +5,25 @@ import { budgets, delays, projectTypes, site } from "@/lib/data";
 import { clientIp, verifyTurnstile } from "@/lib/turnstile";
 import { now as nowISO, run as dbRun, uid } from "@/lib/db";
 import { notifyTeam } from "@/lib/notify";
+import { guard, readJson, tooMany } from "@/lib/security";
 
 export const runtime = "nodejs";
-
-// Limite simple : 5 demandes / 10 min par adresse IP (mémoire du serveur).
-const hits = new Map<string, number[]>();
-function rateLimited(ip: string) {
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 10 * 60_000);
-  recent.push(now);
-  hits.set(ip, recent);
-  return recent.length > 5;
-}
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 export async function POST(req: Request) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
-  if (rateLimited(ip)) {
+  const blocked = guard(req);
+  if (blocked) return blocked;
+  // 5 demandes / 10 min par adresse IP, enregistré en base (tient après un redémarrage du serveur).
+  const ip = clientIp(req) || "local";
+  if (await tooMany(`devis:${ip}`, 5, 600).catch(() => false)) {
     return NextResponse.json({ error: "Trop de demandes envoyées. Merci de patienter quelques minutes." }, { status: 429 });
   }
 
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = await readJson<Record<string, unknown>>(req);
   } catch {
     return NextResponse.json({ error: "Demande invalide." }, { status: 400 });
   }
@@ -124,7 +118,7 @@ export async function POST(req: Request) {
       console.error("[devis] envoi e-mail impossible", e);
     }
   } else {
-    console.info("[devis] RESEND_API_KEY absente : demande reçue", record);
+    console.info("[devis] RESEND_API_KEY absente : demande enregistrée sans e-mail"); // pas de données personnelles dans les journaux
   }
 
   if (!stored && !mailed) {

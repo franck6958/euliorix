@@ -6,6 +6,8 @@ import { aiEnabled, maybeScan, scan, sendDraft } from "@/lib/assistant";
 import { STAGES } from "@/lib/platform";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
 import { ACCOUNTS, isCategory, type LedgerKind } from "@/lib/compta";
+import { guard, readJson, tooMany } from "@/lib/security";
+import { defaultCatalog } from "@/lib/platform";
 import { DEPOSIT_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, notchpayEnabled, recheckPending } from "@/lib/payments";
 
 export const runtime = "nodejs";
@@ -76,10 +78,13 @@ export async function GET() {
 type Body = Record<string, unknown> & { action?: string };
 
 export async function POST(req: Request) {
+  const blocked = guard(req);
+  if (blocked) return blocked;
   const me = await currentUser();
   if (!me) return NextResponse.json({ error: "Votre session a expiré. Reconnectez-vous." }, { status: 401 });
   try {
-    const b = (await req.json()) as Body;
+    if (await tooMany(`espace:${me.id}`, 120, 60)) throw new Refus("Trop d'actions en peu de temps. Patientez une minute.");
+    const b = await readJson<Body>(req);
     const handler = b.action ? ACTIONS[b.action] : undefined;
     if (!handler) throw new Refus("Action inconnue");
     const result = await handler(me, b);
@@ -114,10 +119,43 @@ async function ticketAllowed(me: Profile, id: unknown) {
   return t;
 }
 
-type QuoteLine = { name?: string; price?: number; q?: number; unit?: string; base?: boolean; days?: number };
+type QuoteLine = { id?: string; name?: string; price?: number; q?: number; unit?: string; from?: boolean; base?: boolean; days?: number };
+const UNITS = ["fixe", "mois", "page"];
+const qty = (v: unknown) => Math.min(100, Math.max(1, Math.round(Number(v)) || 1));
+
+/** Lignes d'un devis préparé par l'équipe : on garde ses prix, mais chaque champ est contrôlé (pas de montant négatif, etc.). */
 function checkLines(lines: unknown): QuoteLine[] {
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 30) throw new Refus("Demande invalide");
-  return lines as QuoteLine[];
+  return lines.map((raw) => {
+    const l = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const price = Math.round(Number(l.price));
+    if (!Number.isFinite(price) || price < 0 || price > 1_000_000_000) throw new Refus("Prix invalide");
+    const name = txt(l.name, 200);
+    if (!name) throw new Refus("Ligne sans nom");
+    return {
+      id: txt(l.id, 80), name, price, q: qty(l.q),
+      unit: UNITS.includes(String(l.unit)) ? String(l.unit) : "fixe",
+      from: l.from === true, base: l.base === true,
+      days: Math.min(365, Math.max(1, Math.round(Number(l.days)) || 14)),
+    };
+  });
+}
+
+/**
+ * Lignes d'une demande de devis faite par un client : le navigateur n'envoie que des identifiants et des quantités.
+ * Le nom, le prix et le délai viennent toujours du catalogue du serveur : un client ne peut pas choisir son prix.
+ */
+function catalogLines(lines: unknown): QuoteLine[] {
+  if (!Array.isArray(lines) || lines.length === 0 || lines.length > 30) throw new Refus("Demande invalide");
+  const catalog = defaultCatalog();
+  const seen = new Set<string>();
+  return lines.map((raw) => {
+    const l = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const it = catalog.find((x) => x.id === String(l.id));
+    if (!it || seen.has(it.id)) throw new Refus("Élément inconnu dans la demande");
+    seen.add(it.id);
+    return { id: it.id, name: it.name, price: it.price, q: it.qty ? qty(l.q) : 1, unit: it.unit, from: !!it.from, base: !!it.base, days: it.days ?? 14 };
+  });
 }
 
 /** Liste d'identifiants envoyée par le navigateur (sélection multiple). */
@@ -308,7 +346,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
 
   /* ----- Devis ----- */
   async "quote.request"(me, b) {
-    const lines = checkLines(b.lines);
+    const lines = catalogLines(b.lines);
     const number = await nextNumber("DEV");
     await run("insert into quotes(id, number, client_id, status, lines, created_at) values (?,?,?,?,?,?)", [uid(), number, me.id, "demande", JSON.stringify(lines), now()]);
     return { number };

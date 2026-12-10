@@ -173,6 +173,8 @@ const SCHEMA = [
     created_by text
   )`,
   `create index if not exists ledger_date on ledger(date)`,
+  // Limites de tentatives (connexion, codes, formulaires) : une ligne par clé « type:ip » ou « type:adresse ».
+  `create table if not exists rate_limits (key text primary key, count integer not null, reset_at integer not null)`,
 ];
 
 export function db() {

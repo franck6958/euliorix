@@ -10,14 +10,14 @@ function secret() {
 
 /**
  * Renvoie true si le jeton Turnstile est valide.
- * Sans clé secrète configurée en production, la vérification est ignorée (avec un avertissement)
- * pour ne pas bloquer le site.
+ * Sans clé secrète configurée en production, tout est refusé : un oubli de configuration
+ * ne doit jamais ouvrir la porte aux robots.
  */
 export async function verifyTurnstile(token: unknown, ip?: string | null): Promise<boolean> {
   const key = secret();
   if (!key) {
-    console.warn("[turnstile] TURNSTILE_SECRET_KEY absente : vérification ignorée");
-    return true;
+    console.error("[turnstile] TURNSTILE_SECRET_KEY absente en production : demande refusée");
+    return false;
   }
   if (typeof token !== "string" || !token || token.length > 2048) return false;
   try {
