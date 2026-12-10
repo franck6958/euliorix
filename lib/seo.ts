@@ -37,7 +37,7 @@ export function siteGraph() {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": ["Organization", "ProfessionalService"],
+        "@type": "Organization",
         "@id": ORG,
         name: site.name,
         alternateName: "Euliorix Ingénierie logicielle",
@@ -76,6 +76,25 @@ export function siteGraph() {
             seller: { "@id": ORG },
           })),
         },
+      },
+      {
+        // L'agence en tant qu'entreprise de services (sous-type de LocalBusiness), rattachée à l'organisation.
+        "@type": "ProfessionalService",
+        "@id": `${site.url}/#agence`,
+        name: site.name,
+        description: site.description,
+        url: site.url,
+        email: site.email,
+        telephone: site.phone,
+        image: `${site.url}/opengraph-image`,
+        logo: `${site.url}/favicon-512.png`,
+        address: { "@type": "PostalAddress", addressCountry: "CM" },
+        areaServed: { "@type": "Country", name: "Cameroun" },
+        priceRange: "80 000 – 1 200 000 FCFA",
+        currenciesAccepted: "XAF",
+        paymentAccepted: "Espèces, Orange Money, MTN Mobile Money, Visa, Mastercard, Virement",
+        parentOrganization: { "@id": ORG },
+        sameAs: site.socials.map((s) => s.href),
       },
       {
         "@type": "WebSite",

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
-import { commitments, formatPrice, offers, projects, services, stats, values, whatsappUrl } from "@/lib/data";
+import { commitments, formatPrice, offers, projects, services, site, stats, values, whatsappUrl } from "@/lib/data";
 import { IconBadge } from "@/components/Icon";
 import { Reveal } from "@/components/Reveal";
 import { SectionHeading } from "@/components/SectionHeading";
@@ -12,10 +12,14 @@ import { ProcessSteps } from "@/components/ProcessSteps";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { TypeWriter } from "@/components/TypeWriter";
 import { ClientMarquee } from "@/components/ClientMarquee";
+import { JsonLd } from "@/components/JsonLd";
+import { servicesLd, webPage } from "@/lib/seo";
+
 
 export default function Home() {
   return (
     <>
+      <JsonLd data={[webPage("WebPage", "Euliorix · Création de sites web et d'applications au Cameroun", "/", site.description), servicesLd()]} />
       {/* 1. L'accroche */}
       <section className="relative overflow-hidden bg-lavande pt-[72px]">
         {/* Fond : grille discrète + halos */}

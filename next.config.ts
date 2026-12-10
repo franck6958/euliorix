@@ -17,6 +17,18 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Pas de cartes du code source envoyées aux navigateurs en production (c'est la valeur par défaut, rendue explicite).
   productionBrowserSourceMaps: false,
+  // Adresses anglaises courantes, cherchées par les robots et les assistants IA.
+  async redirects() {
+    return [
+      { source: "/legal", destination: "/mentions-legales", permanent: true },
+      { source: "/privacy", destination: "/confidentialite", permanent: true },
+    ];
+  },
+  // /about sert la page « À propos » sans redirection : les assistants IA reconnaissent l'adresse anglaise
+  // dans les liens de l'accueil. La page déclare /a-propos comme adresse canonique (pas de contenu dupliqué).
+  async rewrites() {
+    return [{ source: "/about", destination: "/a-propos" }];
+  },
   async headers() {
     return [
       {
@@ -31,6 +43,28 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
         ],
       },
+      // En-têtes Link (RFC 8288) : indiquent aux assistants IA la version Markdown de chaque page,
+      // le résumé /llms.txt et la carte du serveur MCP.
+      {
+        source: "/",
+        headers: [
+          {
+            key: "Link",
+            value: [
+              '</index.md>; rel="alternate"; type="text/markdown"',
+              '</llms.txt>; rel="describedby"; type="text/plain"',
+              '</.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"',
+              '</a-propos>; rel="about"',
+            ].join(", "),
+          },
+        ],
+      },
+      ...["/services", "/offres", "/realisations", "/a-propos", "/contact"].map((page) => ({
+        source: page,
+        headers: [
+          { key: "Link", value: `<${page}.md>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/plain"` },
+        ],
+      })),
       {
         // Les réponses de l'API contiennent des données personnelles : jamais en cache.
         source: "/api/(.*)",
