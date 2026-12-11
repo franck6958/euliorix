@@ -578,7 +578,7 @@ export const commitments = [
 
 export const stats = [
   { value: "5", label: "sites livrés et en ligne" },
-  { value: "6", label: "domaines d'intervention" },
+  { value: String(services.length), label: "domaines d'intervention" }, // suit automatiquement la liste des services
   { value: "24 h", label: "pour vous répondre" },
   { value: "1 mois", label: "d'assistance après la livraison" },
 ];

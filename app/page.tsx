@@ -99,12 +99,19 @@ export default function Home() {
             intro="Du premier croquis jusqu'à l'application en ligne, nous vous accompagnons à chaque étape, et nous vous disons franchement ce dont vous avez besoin (et ce dont vous n'avez pas besoin)."
           />
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
-            {services.map((s, i) => (
-              <Reveal key={s.slug} delay={i * 60}>
-                <Link href={`/services#${s.slug}`} className="cut group flex h-full gap-4 rounded-2xl bg-lavande p-5 transition-all sm:flex-col sm:gap-0 sm:p-7 hover:-translate-y-1 hover:bg-white hover:shadow-xl hover:shadow-violet/10 hover:ring-1 hover:ring-violet-100">
+            {services.map((s, i) => {
+              // Dernière carte seule sur sa ligne : elle prend toute la largeur, icône à gauche (2 colonnes, puis 3).
+              const last = i === services.length - 1;
+              const span2 = last && services.length % 2 === 1;
+              const span3 = last && services.length % 3 === 1;
+              const wide = `${span2 ? "sm:col-span-2 sm:flex-row sm:items-center sm:gap-6" : ""} ${span3 ? "lg:col-span-3 lg:flex-row lg:items-center lg:gap-6" : span2 ? "lg:col-span-1 lg:flex-col lg:items-stretch lg:gap-0" : ""}`;
+              const titleGap = `sm:mt-5 ${span2 ? "sm:mt-0" : ""} ${span3 ? "lg:mt-0" : span2 ? "lg:mt-5" : ""}`;
+              return (
+              <Reveal key={s.slug} delay={i * 60} className={`${span2 ? "sm:col-span-2" : ""} ${span3 ? "lg:col-span-3" : span2 ? "lg:col-span-1" : ""}`}>
+                <Link href={`/services#${s.slug}`} className={`cut group flex h-full gap-4 rounded-2xl bg-lavande p-5 transition-all sm:flex-col sm:gap-0 sm:p-7 hover:-translate-y-1 hover:bg-white hover:shadow-xl hover:shadow-violet/10 hover:ring-1 hover:ring-violet-100 ${wide}`}>
                   <IconBadge name={s.icon} />
                   <div className="flex flex-1 flex-col">
-                    <h3 className="text-[17px] font-bold leading-snug sm:mt-5 sm:text-lg">{s.title}</h3>
+                    <h3 className={`text-[17px] font-bold leading-snug sm:text-lg ${titleGap}`}>{s.title}</h3>
                     <p className="mt-1.5 flex-1 text-[15px] leading-relaxed text-nuit/70 sm:mt-2">{s.short}</p>
                     <span className="mt-3 inline-flex items-center gap-1.5 font-display text-sm font-semibold text-violet sm:mt-5">
                       En savoir plus <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -112,7 +119,8 @@ export default function Home() {
                   </div>
                 </Link>
               </Reveal>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
