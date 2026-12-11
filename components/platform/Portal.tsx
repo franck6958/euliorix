@@ -252,8 +252,8 @@ function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
   const reset = () => { setPending(null); setCode(""); setError(null); };
 
   return (
-    <div className="es-pop cut cut-lg grid overflow-hidden rounded-3xl ring-1 ring-violet-100 lg:grid-cols-[1fr_1.1fr]">
-      <div className="bg-violet p-8 text-white sm:p-12">
+    <div className="es-pop cut cut-lg grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-3xl ring-1 ring-violet-100 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="min-w-0 bg-violet p-8 text-white sm:p-12">
         <p className="tag !text-spark">Espace client</p>
         <h2 className="mt-3 text-2xl font-bold !text-white sm:text-3xl">Accédez à votre espace</h2>
         <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/80">
@@ -266,7 +266,7 @@ function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
         </ul>
       </div>
 
-      <div className="bg-white p-8 sm:p-12">
+      <div className="min-w-0 bg-white p-8 sm:p-12">
         {pending ? (
           <div className="es-pop">
             <button onClick={reset} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-violet hover:underline"><ArrowLeft className="h-4 w-4" /> Changer d&apos;adresse</button>

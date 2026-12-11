@@ -27,8 +27,9 @@ export default function Home() {
         <div aria-hidden className="pointer-events-none absolute -right-40 top-10 h-[520px] w-[520px] rounded-full bg-violet-300/30 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute right-40 top-64 h-72 w-72 rounded-full bg-spark/15 blur-3xl" />
 
-        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[1fr_1.05fr] lg:gap-16 lg:pb-28 lg:pt-20">
-          <div>
+        {/* minmax(0, …) et min-w-0 : les colonnes ne s'élargissent jamais au-delà de l'écran (texte tronqué de l'aperçu inclus). */}
+        <div className="relative mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-14 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16 lg:pb-28 lg:pt-20">
+          <div className="min-w-0">
             <h1 className="text-5xl font-extrabold leading-[1.04] tracking-tight sm:text-6xl lg:text-[4.25rem]">
               <TypeWriter text="Du code qui prend vie." delay={400} />
             </h1>
@@ -66,7 +67,7 @@ export default function Home() {
           </div>
 
           {/* Visuel : nos réalisations dans une fenêtre de navigateur */}
-          <div className="relative mx-auto w-full max-w-[580px]">
+          <div className="relative mx-auto w-full min-w-0 max-w-[580px]">
             <HeroShowcase />
           </div>
         </div>

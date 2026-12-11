@@ -168,8 +168,8 @@ export function ClientSpace() {
   /* ----- Écran de connexion ----- */
   if (!me) {
     return (
-      <div ref={top} className="es-pop cut cut-lg grid overflow-hidden rounded-3xl ring-1 ring-violet-100 lg:grid-cols-2">
-        <div className="relative bg-violet p-8 text-white sm:p-12">
+      <div ref={top} className="es-pop cut cut-lg grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-3xl ring-1 ring-violet-100 lg:grid-cols-2">
+        <div className="relative min-w-0 bg-violet p-8 text-white sm:p-12">
           <p className="tag !text-spark">Démonstration</p>
           <h2 className="mt-3 text-2xl font-bold !text-white sm:text-3xl">Essayez l&apos;espace client</h2>
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/80">
@@ -182,7 +182,7 @@ export function ClientSpace() {
             ))}
           </ul>
         </div>
-        <div className="flex flex-col justify-center bg-white p-8 sm:p-12">
+        <div className="flex min-w-0 flex-col justify-center bg-white p-8 sm:p-12">
           <h3 className="font-display text-lg font-bold">Choisissez un compte de démonstration</h3>
           <div className="mt-5 grid gap-3">
             <button type="button" onClick={() => login("client")} className="group flex items-center gap-4 rounded-2xl p-4 text-left ring-2 ring-violet-100 transition-all hover:-translate-y-0.5 hover:ring-violet">

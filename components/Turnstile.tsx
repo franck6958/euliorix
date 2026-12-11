@@ -1,5 +1,5 @@
 "use client";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 /**
  * Case « Je ne suis pas un robot » de Cloudflare Turnstile.
@@ -48,6 +48,8 @@ type Props = {
 
 export const Turnstile = forwardRef<TurnstileHandle, Props>(function Turnstile({ onToken, theme = "light", appearance = "always", className = "" }, ref) {
   const box = useRef<HTMLDivElement>(null);
+  // La case « flexible » de Cloudflare mesure au moins 300 px : en dessous (petits téléphones), on passe au format compact.
+  const [compact, setCompact] = useState(false);
   const id = useRef<string | null>(null);
   const cb = useRef(onToken);
   cb.current = onToken;
@@ -64,11 +66,13 @@ export const Turnstile = forwardRef<TurnstileHandle, Props>(function Turnstile({
     loadScript()
       .then(() => {
         if (cancelled || !box.current || !window.turnstile) return;
+        const small = box.current.getBoundingClientRect().width < 300;
+        setCompact(small);
         id.current = window.turnstile.render(box.current, {
           sitekey: SITE_KEY,
           theme,
           language: "fr",
-          size: "flexible",
+          size: small ? "compact" : "flexible",
           appearance,
           "response-field": false,
           callback: (t: string) => cb.current(t),
@@ -86,13 +90,14 @@ export const Turnstile = forwardRef<TurnstileHandle, Props>(function Turnstile({
     };
   }, [theme, appearance]);
 
-  // La case Cloudflare mesure 65 px de haut. On coupe tout ce qui dépasse :
+  // La case Cloudflare mesure 65 px de haut (140 px en format compact). On coupe tout ce qui dépasse :
   // cela masque la mention rouge « À des fins de test uniquement » des clés de test.
-  // Même règle pour la version discrète (« interaction-only ») : au plus 65 px, rien en dessous.
+  // Même règle pour la version discrète (« interaction-only ») : au plus cette hauteur, rien en dessous.
+  const h = compact ? 140 : 65;
   return (
     <div
-      className={`w-full overflow-hidden rounded-[4px] ${appearance === "always" ? "h-[65px]" : "max-h-[65px]"} ${className}`}
-      style={{ maxHeight: 65 }}
+      className={`w-full overflow-hidden rounded-[4px] ${appearance === "always" ? (compact ? "h-[140px]" : "h-[65px]") : ""} ${className}`}
+      style={{ maxHeight: h }}
     >
       <div ref={box} className="w-full" />
     </div>
