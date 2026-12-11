@@ -19,7 +19,7 @@ export function Footer() {
             <li><Link href="/" className="hover:text-white">Accueil</Link></li>
             {nav.map((l) => (
               // « À propos » pointe vers /about (même page) : adresse reconnue par les assistants IA.
-              <li key={l.href}><Link href={l.href === "/a-propos" ? "/about" : l.href} className="hover:text-white">{l.label}</Link></li>
+              <li key={l.href}><Link href={l.href === "/a-propos" ? "/apropos" : l.href} className="hover:text-white">{l.label}</Link></li>
             ))}
             <li><Link href="/contact" className="hover:text-white">Contact et devis</Link></li>
             <li><Link href={clientSpace.href} className="hover:text-white">{clientSpace.label}</Link></li>

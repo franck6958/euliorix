@@ -157,7 +157,7 @@ export default function Home() {
       <section className="bg-lavande px-5 py-16 sm:py-24 sm:px-8">
         <div className="mx-auto grid max-w-6xl gap-8 sm:gap-12 lg:grid-cols-[1fr_1.4fr]">
           <div>
-            <SectionHeading tag="Nos engagements" title="Ce que nous vous promettons" intro="Les mauvaises surprises, beaucoup d'entrepreneurs en ont déjà vécu. Chez nous, ces quatre règles ne se négocient pas." />
+            <SectionHeading tag="Nos engagements" title="Ce que nous vous promettons" intro="Quatre engagements que nous respectons sur chaque projet, sans exception." />
             <a href={whatsappUrl("Bonjour Euliorix, j'ai une question avant de me lancer.")} target="_blank" rel="noopener noreferrer" className="btn-violet -mt-4">
               <WhatsAppIcon className="h-5 w-5" /> Poser une question
             </a>

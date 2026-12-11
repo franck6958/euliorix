@@ -1,5 +1,5 @@
 import {
-  ClipboardCheck, AppWindow, Smartphone, PenTool, ShieldCheck, Megaphone,
+  ClipboardCheck, AppWindow, Smartphone, PenTool, ShieldCheck, Megaphone, Cctv,
   Eye, MessageSquareText, Pencil, ShieldCheck as Shield, type LucideIcon,
 } from "lucide-react";
 import type { IconName } from "@/lib/data";
@@ -11,6 +11,7 @@ const map: Record<IconName, LucideIcon> = {
   design: PenTool,
   securite: ShieldCheck,
   communication: Megaphone,
+  camera: Cctv,
   precision: Eye,
   transparence: MessageSquareText,
   creativite: Pencil,

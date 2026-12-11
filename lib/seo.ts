@@ -27,6 +27,8 @@ export const keywords = [
   "paiement Orange Money MTN MoMo",
   "design graphique",
   "communication digitale",
+  "installation de caméras de surveillance",
+  "vidéosurveillance",
 ];
 
 const allOffers: Offer[] = [...offers, ...sectorGroups.flatMap((g) => g.offers)];

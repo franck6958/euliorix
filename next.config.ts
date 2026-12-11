@@ -24,10 +24,9 @@ const nextConfig: NextConfig = {
       { source: "/privacy", destination: "/confidentialite", permanent: true },
     ];
   },
-  // /about sert la page « À propos » sans redirection : les assistants IA reconnaissent l'adresse anglaise
-  // dans les liens de l'accueil. La page déclare /a-propos comme adresse canonique (pas de contenu dupliqué).
+  // /apropos sert la page « À propos » sans redirection (adresse courte utilisée dans le pied de page). La page déclare /a-propos comme adresse canonique (pas de contenu dupliqué).
   async rewrites() {
-    return [{ source: "/about", destination: "/a-propos" }];
+    return [{ source: "/apropos", destination: "/a-propos" }];
   },
   async headers() {
     return [

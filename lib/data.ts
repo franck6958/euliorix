@@ -42,6 +42,7 @@ export type IconName =
   | "design"
   | "securite"
   | "communication"
+  | "camera"
   | "precision"
   | "transparence"
   | "creativite"
@@ -63,15 +64,15 @@ export const services: {
     icon: "analyse",
     tag: "Analyse",
     title: "Analyse et conception de projets logiciels",
-    short: "On transforme votre idée en plan clair, avant d'écrire la moindre ligne de code.",
+    short: "Nous transformons votre idée en un plan précis, avant le début du développement.",
     what:
-      "Nous écoutons votre besoin, posons les bonnes questions et rédigeons un cahier des charges accompagné de maquettes. Vous savez exactement ce qui sera construit, pour quel prix et en combien de temps.",
-    forWho: "Les porteurs de projet qui ont une idée mais ne savent pas par où commencer, et les entreprises qui veulent cadrer un projet avant de se lancer.",
+      "Nous analysons votre besoin, posons les questions essentielles et rédigeons un cahier des charges accompagné de maquettes. Vous savez précisément ce qui sera réalisé, à quel coût et dans quel délai.",
+    forWho: "Les porteurs de projet qui souhaitent structurer leur idée, et les entreprises qui veulent cadrer un projet avant de l'engager.",
     benefits: [
-      "Un cahier des charges clair, sans jargon",
-      "Des maquettes pour visualiser le produit avant de le construire",
-      "Un budget et un planning réalistes",
-      "Moins de mauvaises surprises en cours de route",
+      "Un cahier des charges clair et accessible",
+      "Des maquettes pour visualiser le produit avant sa réalisation",
+      "Un budget et un calendrier réalistes",
+      "Des risques identifiés et maîtrisés dès le départ",
     ],
   },
   {
@@ -79,14 +80,14 @@ export const services: {
     icon: "web",
     tag: "Web",
     title: "Conception de sites web",
-    short: "Sites vitrines, sites dynamiques et boutiques en ligne, rapides et bien référencés.",
+    short: "Sites vitrines, sites dynamiques et boutiques en ligne, rapides et optimisés pour Google.",
     what:
-      "Nous créons des sites modernes qui présentent votre activité, rassurent vos visiteurs et les transforment en clients. Chaque site s'adapte au téléphone, à la tablette et à l'ordinateur.",
-    forWho: "Les entrepreneurs, PME, artisans, auteurs et marques qui veulent une présence en ligne sérieuse.",
+      "Nous créons des sites modernes qui présentent votre activité avec clarté, inspirent confiance et convertissent vos visiteurs en clients. Chaque site s'adapte au téléphone, à la tablette et à l'ordinateur.",
+    forWho: "Les entrepreneurs, PME, artisans, auteurs et marques qui souhaitent une présence en ligne professionnelle.",
     benefits: [
       "Un design à vos couleurs, pensé pour vos clients",
       "Un site rapide, même sur une connexion mobile",
-      "Un référencement Google soigné dès le départ",
+      "Un référencement naturel optimisé dès la conception",
       "Un espace d'administration pour modifier vos contenus",
     ],
     example: "Placo Pro 237 : un site vitrine qui met en avant le savoir-faire d'une entreprise du bâtiment.",
@@ -96,10 +97,10 @@ export const services: {
     icon: "mobile",
     tag: "Mobile",
     title: "Conception d'applications web et mobiles",
-    short: "Des applications sur mesure, du backend jusqu'à la publication sur les stores.",
+    short: "Des applications sur mesure, de la conception jusqu'à la publication sur les stores.",
     what:
-      "Nous concevons et développons des applications web et mobiles (Android et iOS) adaptées à votre métier : gestion, réservation, vente, suivi… Nous nous occupons de tout, jusqu'à la mise en ligne.",
-    forWho: "Les startups qui veulent lancer un produit solide, et les entreprises qui veulent digitaliser leurs processus.",
+      "Nous concevons et développons des applications web et mobiles (Android et iOS) adaptées à votre métier : gestion, réservation, vente, suivi d'activité. Nous prenons en charge l'ensemble du projet, jusqu'à la mise en ligne.",
+    forWho: "Les startups qui lancent un nouveau produit, et les entreprises qui souhaitent digitaliser leurs processus.",
     benefits: [
       "Une application stable, testée et documentée",
       "Une interface simple, pensée pour vos utilisateurs",
@@ -112,12 +113,12 @@ export const services: {
     icon: "design",
     tag: "Design",
     title: "Design graphique",
-    short: "Logo, identité visuelle et supports qui donnent envie de vous faire confiance.",
+    short: "Logo, identité visuelle et supports de communication qui renforcent la crédibilité de votre marque.",
     what:
       "Nous créons votre logo, votre charte graphique et vos supports de communication (cartes de visite, flyers, visuels pour les réseaux sociaux), avec une identité cohérente partout.",
-    forWho: "Les marques qui se lancent ou qui veulent rafraîchir leur image.",
+    forWho: "Les marques qui se lancent ou qui souhaitent moderniser leur image.",
     benefits: [
-      "Un logo unique et facile à reconnaître",
+      "Un logo unique et facilement identifiable",
       "Une charte graphique simple à appliquer",
       "Des fichiers prêts pour le web et l'impression",
     ],
@@ -127,12 +128,12 @@ export const services: {
     icon: "securite",
     tag: "Sécurité",
     title: "Sécurisation des applications",
-    short: "On cherche les failles avant les autres, et on les corrige.",
+    short: "Nous identifions les failles de vos applications et les corrigeons avant qu'elles ne soient exploitées.",
     what:
       "Nous auditons votre site ou votre application, identifions les failles de sécurité, les corrigeons et vous remettons des recommandations claires pour rester protégé dans le temps.",
     forWho: "Les entreprises qui manipulent des données clients, des paiements ou des informations sensibles.",
     benefits: [
-      "Un rapport d'audit compréhensible",
+      "Un rapport d'audit clair et détaillé",
       "La correction des failles identifiées",
       "Des recommandations concrètes pour la suite",
     ],
@@ -140,16 +141,33 @@ export const services: {
   {
     slug: "communication-digitale",
     icon: "communication",
-    tag: "Réseaux sociaux",
+    tag: "Communication",
     title: "Communication digitale",
-    short: "Des réseaux sociaux animés, réguliers et à votre image.",
+    short: "Une présence régulière et professionnelle sur vos réseaux sociaux.",
     what:
-      "Nous créons et animons vos pages sur les réseaux sociaux : calendrier de publications, visuels, textes, et suivi des résultats chaque mois.",
-    forWho: "Les entreprises qui veulent être visibles en ligne sans y passer leurs journées.",
+      "Nous créons et animons vos pages sur les réseaux sociaux : calendrier éditorial, visuels, rédaction des publications et analyse mensuelle des résultats.",
+    forWho: "Les entreprises qui souhaitent gagner en visibilité en ligne tout en restant concentrées sur leur activité.",
     benefits: [
-      "Un calendrier de publications régulier",
+      "Un calendrier de publications structuré",
       "Des visuels cohérents avec votre identité",
-      "Un bilan mensuel simple à lire",
+      "Un bilan mensuel clair et chiffré",
+    ],
+  },
+  {
+    slug: "videosurveillance",
+    icon: "camera",
+    tag: "Vidéosurveillance",
+    title: "Installation de caméras de surveillance",
+    short: "Des caméras installées et configurées par nos soins, consultables à distance depuis votre téléphone.",
+    what:
+      "Après une visite technique de vos locaux, nous définissons le nombre et l'emplacement des caméras, puis nous installons et configurons l'ensemble : caméras intérieures et extérieures, enregistreur, stockage des images et accès à distance sécurisé. Nous vous formons à l'utilisation du système avant de clôturer l'intervention.",
+    forWho: "Les commerces, entreprises, entrepôts, établissements scolaires et de santé, ainsi que les particuliers qui souhaitent protéger leurs locaux et leurs biens.",
+    benefits: [
+      "Une visite technique et un devis détaillé",
+      "Un plan d'implantation adapté à vos locaux",
+      "Les images en direct et en différé, sur téléphone et ordinateur",
+      "Un accès protégé : mots de passe personnalisés et mises à jour appliquées",
+      "Une prise en main expliquée et une assistance après l'installation",
     ],
   },
 ];
@@ -256,7 +274,7 @@ export const sectorGroups: { id: "metier" | "gestion"; tag: string; title: strin
         tone: "spark" as const,
         price: 150000,
         delay: "~ 2 à 3 semaines",
-        pitch: "Votre carte en ligne et les réservations de table, sans appel.",
+        pitch: "Votre menu en ligne et la réservation de table en quelques clics.",
         features: [
           "Menu en ligne avec photos et prix",
           "Réservation de table en ligne",
@@ -347,7 +365,7 @@ export const sectorGroups: { id: "metier" | "gestion"; tag: string; title: strin
         price: 300000,
         from: true,
         delay: "~ 3 à 5 semaines",
-        pitch: "Fini les tickets perdus : chaque vêtement est suivi du dépôt au retrait.",
+        pitch: "Chaque article est suivi avec précision, du dépôt jusqu'au retrait.",
         features: [
           "Enregistrement des dépôts et tickets imprimés",
           "Suivi de chaque vêtement (lavage, repassage, prêt)",
@@ -435,6 +453,7 @@ export const otherServices = [
   { name: "Sécurisation d'une application", content: "Audit, correction des failles, recommandations", price: "à partir de 75 000 FCFA" },
   { name: "Communication digitale", content: "Création et animation de vos réseaux sociaux", price: "60 000 FCFA / mois" },
   { name: "Maintenance et hébergement", content: "Mises à jour, sauvegardes, assistance", price: "10 000 FCFA / mois" },
+  { name: "Installation de caméras de surveillance", content: "Visite technique, fourniture, pose, configuration et accès à distance", price: "Sur devis" },
 ];
 
 export const payment = [
@@ -533,7 +552,7 @@ export const projects: {
   },
 ];
 
-export const projectTypes = ["Site web vitrine", "Site dynamique", "Boutique en ligne", "Site métier (restaurant, hôtel, agence…)", "Application de gestion (école, hôpital, pressing…)", "Application web", "Application mobile", "Design graphique", "Sécurisation", "Communication digitale", "Autre / je ne sais pas encore"];
+export const projectTypes = ["Site web vitrine", "Site dynamique", "Boutique en ligne", "Site métier (restaurant, hôtel, agence…)", "Application de gestion (école, hôpital, pressing…)", "Application web", "Application mobile", "Design graphique", "Sécurisation", "Communication digitale", "Vidéosurveillance (caméras)", "Autre / je ne sais pas encore"];
 export const budgets = ["Moins de 100 000 FCFA", "100 000 à 250 000 FCFA", "250 000 à 500 000 FCFA", "500 000 à 1 000 000 FCFA", "Plus de 1 000 000 FCFA", "Je ne sais pas encore"];
 export const delays = ["Dès que possible", "Dans le mois", "D'ici 2 à 3 mois", "Pas de date précise"];
 

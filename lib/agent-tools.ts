@@ -16,7 +16,7 @@ export type AgentTool = { name: string; title: string; description: string; page
 
 export const AGENT_TOOLS: AgentTool[] = [
   { name: "get_overview", title: "Présentation d'Euliorix", page: "/", description: "Résumé d'Euliorix : activité, services, toutes les offres avec prix et délais, réalisations et questions fréquentes." },
-  { name: "get_services", title: "Services", page: "/services", description: "Détail des services d'Euliorix (analyse, sites web, applications web et mobiles, design, sécurité, communication) et méthode de travail." },
+  { name: "get_services", title: "Services", page: "/services", description: "Détail des services d'Euliorix (analyse, sites web, applications web et mobiles, design, sécurité, communication, vidéosurveillance) et méthode de travail." },
   { name: "get_offers", title: "Offres et tarifs", page: "/offres", description: "Toutes les formules avec prix en FCFA, délais et contenu, autres services, conditions de paiement et FAQ." },
   { name: "get_portfolio", title: "Réalisations", page: "/realisations", description: "Projets réalisés par Euliorix, avec type de projet, description et lien vers le site." },
   { name: "get_about", title: "À propos", page: "/a-propos", description: "Le fondateur, les valeurs, les engagements et les chiffres clés d'Euliorix." },
