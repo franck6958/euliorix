@@ -568,12 +568,37 @@
   .snap-row::-webkit-scrollbar { display: none; }
 }
 
-/* Guirlande des fêtes (components/Garland.tsx) : les ampoules scintillent en décalé */
-.garland-bulb { filter: drop-shadow(0 0 3px currentColor); animation: garland-glow 2.4s ease-in-out infinite; }
-@keyframes garland-glow {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+/* Guirlande des fêtes (components/Garland.tsx) :
+   déroulé à l'arrivée, vague de lumière qui court le long du fil, balancement léger, étoiles qui scintillent */
+.garland-svg { animation: garland-unroll 1.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.garland-swing { transform-box: fill-box; transform-origin: 50% 0; animation: garland-swing 4.5s ease-in-out infinite; }
+.garland-bulb { animation: garland-bulb 3.6s ease-in-out infinite; }
+.garland-halo { animation: garland-halo 3.6s ease-in-out infinite; }
+.garland-star { transform-box: fill-box; transform-origin: center; animation: garland-star 4s ease-in-out infinite; }
+@keyframes garland-unroll {
+  from { clip-path: inset(0 100% 0 0); opacity: 0.4; }
+  to { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+@keyframes garland-swing {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes garland-bulb {
+  0%, 100% { opacity: 0.72; }
+  12%, 22% { opacity: 1; }
+}
+@keyframes garland-halo {
+  0%, 100% { opacity: 0.15; transform: scale(0.8); }
+  12%, 22% { opacity: 1; transform: scale(1.1); }
+}
+.garland-halo { transform-box: fill-box; transform-origin: center; }
+@keyframes garland-star {
+  0%, 70%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  80% { opacity: 1; transform: scale(1.15) rotate(45deg); }
+  90% { opacity: 0.4; transform: scale(0.7) rotate(90deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .garland-bulb { animation: none; }
+  .garland-svg, .garland-swing, .garland-bulb, .garland-halo { animation: none; }
+  .garland-halo { opacity: 0.6; }
+  .garland-star { animation: none; opacity: 0.8; }
 }
