@@ -597,14 +597,53 @@
   80% { opacity: 1; transform: scale(1.15) rotate(45deg); }
   90% { opacity: 0.4; transform: scale(0.7) rotate(90deg); }
 }
-/* Bonnet de Père Noël sur le logo (components/SantaHat.tsx) : il se balance doucement */
-.santa-hat { transform-origin: 30% 85%; transform: rotate(-14deg); animation: santa-hat 5s ease-in-out infinite; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.18)); }
-@keyframes santa-hat {
-  0%, 100% { transform: rotate(-14deg); }
-  50% { transform: rotate(-8deg); }
+/* Bonnet de Père Noël sur le logo (components/SantaHat.tsx) :
+   chute avec rebond, balancement, pompon qui oscille, reflet sur la fourrure, étincelles, saut au survol */
+.santa-hat {
+  transform-origin: 35% 88%;
+  transform: rotate(-12deg);
+  filter: drop-shadow(0 2px 2px rgb(60 0 20 / 0.22));
+  animation: santa-drop 1s cubic-bezier(0.34, 1.56, 0.64, 1) both, santa-sway 3.4s ease-in-out 1s infinite;
+}
+.group:hover .santa-hat { animation: santa-jump 0.7s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.santa-pompom { transform-box: view-box; transform-origin: 52px 19px; animation: santa-pompom 1.7s ease-in-out infinite; }
+.santa-shine { animation: santa-shine 4.5s ease-in-out 1.2s infinite; }
+.santa-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: santa-spark 3s ease-in-out infinite; }
+.santa-spark-2 { animation-delay: 1s; }
+.santa-spark-3 { animation-delay: 2s; }
+@keyframes santa-drop {
+  0% { opacity: 0; transform: translateY(-22px) rotate(-40deg) scale(0.6); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(0) rotate(-12deg) scale(1); }
+}
+@keyframes santa-sway {
+  0%, 100% { transform: rotate(-12deg); }
+  25% { transform: rotate(-4deg) translateY(-0.5px); }
+  50% { transform: rotate(-14deg); }
+  75% { transform: rotate(-7deg) translateY(-0.5px); }
+}
+@keyframes santa-jump {
+  0% { transform: rotate(-12deg); }
+  35% { transform: translateY(-7px) rotate(-2deg) scale(1.08); }
+  65% { transform: translateY(0) rotate(-18deg) scale(0.97, 1.03); }
+  100% { transform: rotate(-12deg); }
+}
+@keyframes santa-pompom {
+  0%, 100% { transform: rotate(-16deg); }
+  50% { transform: rotate(20deg); }
+}
+@keyframes santa-shine {
+  0%, 55% { transform: skewX(-20deg) translateX(0); }
+  85%, 100% { transform: skewX(-20deg) translateX(70px); }
+}
+@keyframes santa-spark {
+  0%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  20% { opacity: 1; transform: scale(1.15) rotate(60deg); }
+  40% { opacity: 0; transform: scale(0.4) rotate(120deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .santa-hat { animation: none; }
+  .santa-hat, .group:hover .santa-hat, .santa-pompom, .santa-shine { animation: none; }
+  .santa-spark { animation: none; opacity: 0; }
   .garland-svg, .garland-swing, .garland-bulb, .garland-halo { animation: none; }
   .garland-halo { opacity: 0.6; }
   .garland-star { animation: none; opacity: 0.8; }
