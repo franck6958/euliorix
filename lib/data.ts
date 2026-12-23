@@ -158,12 +158,12 @@ export const services: {
     icon: "camera",
     tag: "Vidéosurveillance",
     title: "Installation de caméras de surveillance",
-    short: "Des caméras installées et configurées par nos soins, consultables à distance depuis votre téléphone.",
+    short: "Des caméras installées et configurées par nos soins, consultables à distance depuis votre téléphone. Visite technique gratuite, prix sur devis.",
     what:
-      "Après une visite technique de vos locaux, nous définissons le nombre et l'emplacement des caméras, puis nous installons et configurons l'ensemble : caméras intérieures et extérieures, enregistreur, stockage des images et accès à distance sécurisé. Nous vous formons à l'utilisation du système avant de clôturer l'intervention.",
+      "Après une visite technique gratuite de vos locaux, nous définissons le nombre et l'emplacement des caméras, puis nous installons et configurons l'ensemble : caméras intérieures et extérieures, enregistreur, stockage des images et accès à distance sécurisé. Le prix dépend de votre installation : nous vous remettons un devis détaillé après la visite, sans engagement. Nous vous formons à l'utilisation du système avant de clôturer l'intervention.",
     forWho: "Les commerces, entreprises, entrepôts, établissements scolaires et de santé, ainsi que les particuliers qui souhaitent protéger leurs locaux et leurs biens.",
     benefits: [
-      "Une visite technique et un devis détaillé",
+      "Une visite technique gratuite et un devis détaillé, sans engagement",
       "Un plan d'implantation adapté à vos locaux",
       "Les images en direct et en différé, sur téléphone et ordinateur",
       "Un accès protégé : mots de passe personnalisés et mises à jour appliquées",
@@ -453,7 +453,7 @@ export const otherServices = [
   { name: "Sécurisation d'une application", content: "Audit, correction des failles, recommandations", price: "à partir de 75 000 FCFA" },
   { name: "Communication digitale", content: "Création et animation de vos réseaux sociaux", price: "60 000 FCFA / mois" },
   { name: "Maintenance et hébergement", content: "Mises à jour, sauvegardes, assistance", price: "10 000 FCFA / mois" },
-  { name: "Installation de caméras de surveillance", content: "Visite technique, fourniture, pose, configuration et accès à distance", price: "Sur devis" },
+  { name: "Installation de caméras de surveillance", content: "Visite technique gratuite, puis fourniture, pose, configuration et accès à distance", price: "Sur devis" },
 ];
 
 export const payment = [
