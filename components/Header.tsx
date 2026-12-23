@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Menu, X, ArrowRight, UserLock } from "lucide-react";
 import { clientSpace, nav } from "@/lib/data";
 import { Logo } from "./Logo";
+import { Garland } from "./Garland";
 
 export function Header() {
   const pathname = usePathname();
@@ -77,6 +78,7 @@ export function Header() {
           {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
       </div>
+      {!open && <Garland />}
       {open && (
         <nav id="menu-mobile" aria-label="Navigation mobile" className="h-[calc(100dvh-72px)] overflow-y-auto border-t border-violet-100 bg-white px-5 pb-10 pt-4 lg:hidden">
           <ul className="space-y-1">

@@ -567,3 +567,13 @@
   }
   .snap-row::-webkit-scrollbar { display: none; }
 }
+
+/* Guirlande des fêtes (components/Garland.tsx) : les ampoules scintillent en décalé */
+.garland-bulb { filter: drop-shadow(0 0 3px currentColor); animation: garland-glow 2.4s ease-in-out infinite; }
+@keyframes garland-glow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garland-bulb { animation: none; }
+}
