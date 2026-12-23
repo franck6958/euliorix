@@ -1,12 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useFestive } from "@/lib/festive";
 
-// Guirlande de fêtes sous l'en-tête. Visible du 23 décembre 2026 au 20 janvier 2027 inclus
-// (heure du Cameroun, UTC+1), puis elle disparaît d'elle-même : la date est vérifiée dans le
-// navigateur du visiteur, aucun redéploiement n'est nécessaire.
-const START = Date.parse("2026-12-23T00:00:00+01:00");
-const END = Date.parse("2027-01-21T00:00:00+01:00");
-
+// Guirlande de fêtes sous l'en-tête, visible pendant la période définie dans lib/festive.ts.
 // Tons « pierres précieuses » : or, rubis, émeraude, saphir, améthyste.
 const COLORS = [
   { id: "or", light: "#fff4c2", mid: "#f2c14e", dark: "#a8741a" },
@@ -28,17 +23,7 @@ const wireY = (x: number) => {
 };
 
 export function Garland() {
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    const check = () => {
-      const now = Date.now();
-      setShow(now >= START && now < END);
-    };
-    check();
-    const id = window.setInterval(check, 60 * 60 * 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  const show = useFestive();
 
   if (!show) return null;
 

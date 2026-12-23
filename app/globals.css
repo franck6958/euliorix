@@ -597,7 +597,14 @@
   80% { opacity: 1; transform: scale(1.15) rotate(45deg); }
   90% { opacity: 0.4; transform: scale(0.7) rotate(90deg); }
 }
+/* Bonnet de Père Noël sur le logo (components/SantaHat.tsx) : il se balance doucement */
+.santa-hat { transform-origin: 30% 85%; transform: rotate(-14deg); animation: santa-hat 5s ease-in-out infinite; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.18)); }
+@keyframes santa-hat {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(-8deg); }
+}
 @media (prefers-reduced-motion: reduce) {
+  .santa-hat { animation: none; }
   .garland-svg, .garland-swing, .garland-bulb, .garland-halo { animation: none; }
   .garland-halo { opacity: 0.6; }
   .garland-star { animation: none; opacity: 0.8; }
