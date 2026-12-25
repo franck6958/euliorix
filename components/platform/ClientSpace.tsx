@@ -450,7 +450,7 @@ export function ClientSpace() {
           <div className="mb-5 grid gap-3 @2xl:grid-cols-3">
             <Kpi label="Reste à payer" value={fcfa(due)} />
             <Kpi label="Déjà réglé" value={fcfa(paid)} />
-            <Kpi label="Moyens de paiement" value={<span className="text-base">Orange Money, MTN MoMo, carte</span>} />
+            <Kpi label="Moyens de paiement" value={<span className="text-base">Orange Money, MTN MoMo</span>} />
           </div>
         )}
         <Table head={team ? ["Facture", "Client", "Libellé", "Échéance", "Montant", "Statut", ""] : ["Facture", "Libellé", "Émise le", "Échéance", "Montant", "Statut", ""]} empty={!inv.length}>
@@ -1021,11 +1021,9 @@ function Chat({ ticketId, msgs }: { ticketId: string; msgs: { from: "client" | "
 
 function PayForm({ i, onPay }: { i: Invoice; onPay: (method: string) => void }) {
   const [m, setM] = useState("Orange Money");
-  const card = m === "Carte bancaire";
-  const opts: [string, React.ReactNode, string][] = [
-    ["Orange Money", "OM", "bg-[#ff7900] text-white"],
-    ["MTN MoMo", "MoMo", "bg-[#ffcc00] text-black"],
-    ["Carte bancaire", <CreditCard key="c" className="h-5 w-5" />, "bg-nuit text-white"],
+  const opts: [string, string, number][] = [
+    ["Orange Money", "/paiement/orange-money.png", 160],
+    ["MTN MoMo", "/paiement/mtn-mobile-money.png", 261],
   ];
   return (
     <form onSubmit={(e) => { e.preventDefault(); onPay(m); }}>
@@ -1033,16 +1031,15 @@ function PayForm({ i, onPay }: { i: Invoice; onPay: (method: string) => void }) 
         <span className="text-sm">{i.label}<span className="block font-mono text-xs text-nuit/50">{i.id}</span></span>
         <b className="whitespace-nowrap font-display text-xl">{fcfa(i.amount)}</b>
       </div>
-      <div className="mb-4 grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Moyen de paiement">
-        {opts.map(([v, logo, cls]) => (
+      <div className="mb-4 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Moyen de paiement">
+        {opts.map(([v, img, w]) => (
           <button key={v} type="button" role="radio" aria-checked={m === v} onClick={() => setM(v)} className={`rounded-xl border-2 px-2 py-3 text-center text-[13px] font-semibold transition-colors ${m === v ? "border-violet bg-lavande/60" : "border-violet-100 hover:border-violet-300"}`}>
-            <span className={`mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-lg text-xs font-extrabold ${cls}`}>{logo}</span>
+            <img src={img} alt="" width={w} height={160} className="mx-auto mb-2 h-14 w-auto rounded-lg" />
             {v}
           </button>
         ))}
       </div>
-      {!card && <label className="block text-sm font-semibold">Numéro Mobile Money<input inputMode="tel" placeholder="6XX XX XX XX" className="field mt-1.5" /></label>}
-      <p className="mt-3 text-[13px] text-nuit/55">{card ? "Vous seriez redirigé vers la page de paiement sécurisée de notre prestataire." : "Vous recevez une demande sur votre téléphone : tapez votre code secret pour valider."}</p>
+      <p className="mt-3 text-[13px] text-nuit/55">Vous êtes redirigé vers la page de paiement sécurisée SasPay : saisissez votre numéro, puis validez la demande reçue sur votre téléphone avec votre code secret.</p>
       <button className="btn-spark mt-4 w-full">Payer {fcfa(i.amount)}</button>
       <p className="mt-3 text-center text-xs text-nuit/45">Démonstration : aucun paiement réel.</p>
     </form>

@@ -108,7 +108,7 @@ Règles :
 - L'objet tient en moins de 70 caractères.`;
 
 const PURPOSE: Record<Kind, string> = {
-  facture_retard: "Relancer poliment pour une facture dont l'échéance est passée, et rappeler qu'il peut payer en ligne (Orange Money, MTN MoMo, carte) ou en plusieurs fois depuis son espace.",
+  facture_retard: "Relancer poliment pour une facture dont l'échéance est passée, et rappeler qu'il peut payer en ligne (Orange Money, MTN MoMo) ou en plusieurs fois depuis son espace.",
   facture_echeance: "Rappeler gentiment que l'échéance d'une facture approche et qu'il peut payer en ligne depuis son espace.",
   devis_attente: "Demander s'il a pu lire le devis, proposer de répondre à ses questions et rappeler qu'il se signe en ligne.",
   validation_attente: "Rappeler qu'un élément de son projet attend sa validation (ou ses demandes de modification) pour que le projet avance.",
@@ -167,9 +167,9 @@ function template(r: Reason): { subject: string; body: string } {
   const end = "N'hésitez pas à répondre à ce message si vous avez la moindre question.\n\nL'équipe Euliorix";
   switch (r.kind) {
     case "facture_retard":
-      return { subject: `Rappel : facture ${i.ref} à régler`, body: `${hi}\n\nSauf erreur de notre part, la facture ${i.ref} (${i.detail}) devait être réglée le ${i.due}. Il reste ${i.left} à payer. Vous pouvez la régler en ligne depuis votre espace client, par Orange Money, MTN MoMo ou carte, et même en plusieurs fois.\n\n${end}` };
+      return { subject: `Rappel : facture ${i.ref} à régler`, body: `${hi}\n\nSauf erreur de notre part, la facture ${i.ref} (${i.detail}) devait être réglée le ${i.due}. Il reste ${i.left} à payer. Vous pouvez la régler en ligne depuis votre espace client, par Orange Money ou MTN MoMo, et même en plusieurs fois.\n\n${end}` };
     case "facture_echeance":
-      return { subject: `Facture ${i.ref} : échéance le ${i.due}`, body: `${hi}\n\nPetit rappel : la facture ${i.ref} (${i.detail}) arrive à échéance le ${i.due}. Il reste ${i.left} à payer. Vous pouvez la régler en ligne depuis votre espace client, par Orange Money, MTN MoMo ou carte.\n\n${end}` };
+      return { subject: `Facture ${i.ref} : échéance le ${i.due}`, body: `${hi}\n\nPetit rappel : la facture ${i.ref} (${i.detail}) arrive à échéance le ${i.due}. Il reste ${i.left} à payer. Vous pouvez la régler en ligne depuis votre espace client, par Orange Money ou MTN MoMo.\n\n${end}` };
     case "devis_attente":
       return { subject: `Votre devis ${i.ref} vous attend`, body: `${hi}\n\nAvez-vous pu prendre connaissance de votre devis ${i.ref} ? Nous restons disponibles pour en parler ou l'ajuster. Lorsqu'il vous convient, il se signe en ligne en quelques secondes depuis votre espace client.\n\n${end}` };
     case "validation_attente":

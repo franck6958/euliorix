@@ -11,14 +11,14 @@ import { Portal } from "@/components/platform/Portal";
 
 export const metadata: Metadata = {
   title: "Espace client : suivez votre projet en ligne",
-  description: "Suivez votre projet en ligne : avancement, maquettes, devis signés, factures payées par Orange Money, MTN MoMo ou carte. Essayez la démo.",
+  description: "Suivez votre projet en ligne : avancement, maquettes, devis signés, factures payées par Orange Money ou MTN MoMo. Essayez la démo.",
   alternates: { canonical: "/espace-client" },
 };
 
 const features = [
   { icon: LineChart, title: "Vous savez où on en est", text: "Cadrage, maquettes, développement, test, mise en ligne : chaque étape s'affiche dès qu'elle commence." },
   { icon: CheckCircle2, title: "Vous validez en un clic", text: "Une maquette vous convient ? Vous la validez. Sinon, vous écrivez ce qui doit changer. Deux séries de modifications sont incluses." },
-  { icon: FileSignature, title: "Devis et factures au même endroit", text: "Vous signez le devis en ligne, vous payez par Orange Money, MTN MoMo ou carte, et vous gardez vos reçus." },
+  { icon: FileSignature, title: "Devis et factures au même endroit", text: "Vous signez le devis en ligne, vous payez par Orange Money ou MTN MoMo, et vous gardez vos reçus." },
   { icon: MessageCircle, title: "Vous nous écrivez directement", text: "Une question, un changement après la mise en ligne ? Vous ouvrez une demande, nous répondons ici et sur WhatsApp." },
 ];
 

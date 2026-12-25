@@ -41,7 +41,7 @@ function home(): string {
     `> ${site.description}`,
     "",
     `Agence d'ingénierie logicielle basée au Cameroun. Contact : ${site.phone} (appel), ${site.whatsapp} (WhatsApp), ${site.email}. ${site.hours}.`,
-    "Paiement en plusieurs fois accepté : espèces, Orange Money, MTN MoMo, carte Visa ou Mastercard, virement.",
+    "Paiement en plusieurs fois accepté : espèces, Orange Money, MTN MoMo, virement.",
     "",
     "## Pages",
     `- [Accueil](${site.url}/)`,

@@ -54,8 +54,8 @@ const leftOf = (i: Invoice) => Math.max(0, i.amount - i.paid);
 const leftSum = (xs: Invoice[]) => xs.reduce((n, x) => n + leftOf(x), 0);
 /** Moyens de paiement en ligne (SasPay) et hors ligne. */
 const ONLINE = [
-  { v: "Orange Money", logo: "OM", cls: "bg-[#ff7900] text-white" },
-  { v: "MTN MoMo", logo: "MoMo", cls: "bg-[#ffcc00] text-nuit" },
+  { v: "Orange Money", img: "/paiement/orange-money.png", w: 160 },
+  { v: "MTN MoMo", img: "/paiement/mtn-mobile-money.png", w: 261 },
 ] as const;
 /** Dépôts que le client peut signaler (avec la référence de la transaction). */
 const DEPOSIT = ["Orange Money", "MTN MoMo", "Virement"];
@@ -943,7 +943,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
           <div className="mb-5 grid gap-3 @2xl:grid-cols-3">
             <Kpi accent label="Reste à payer" value={fcfa(leftSum(inv))} />
             <Kpi label="Déjà réglé" value={fcfa(paidOf(inv))} />
-            <Kpi label="Payez comme vous voulez" value={<span className="flex flex-wrap gap-1.5 pt-1">{ONLINE.map((o) => <span key={o.v} className={`rounded-md px-2 py-1 font-display text-[11px] font-extrabold ${o.cls}`}>{o.logo}</span>)}<span className="rounded-md bg-lavande px-2 py-1 font-display text-[11px] font-extrabold text-violet">Espèces</span></span>} />
+            <Kpi label="Payez comme vous voulez" value={<span className="flex flex-wrap gap-1.5 pt-1">{ONLINE.map((o) => <img key={o.v} src={o.img} alt={o.v} width={o.w} height={160} className="h-7 w-auto rounded-md" />)}<span className="rounded-md bg-lavande px-2 py-1 font-display text-[11px] font-extrabold text-violet">Espèces</span></span>} />
           </div>
         )}
         {isTeam && toCheck.length > 0 && (
@@ -1853,7 +1853,11 @@ function enLettres(n: number): string {
   return parts.join(" ");
 }
 
-const methodTag = (m: string) => ONLINE.find((o) => o.v === m) ?? { v: m, logo: m === "Espèces" ? "CASH" : m === "Virement" ? "VIR" : m.slice(0, 4).toUpperCase(), cls: "bg-lavande text-violet" };
+/** Logo du moyen de paiement (Orange Money, MTN MoMo) ou, à défaut, une petite étiquette texte. */
+const methodTag = (m: string) => {
+  const o = ONLINE.find((x) => x.v === m);
+  return o ? { img: o.img as string, w: o.w as number, logo: "" } : { img: "", w: 0, logo: m === "Espèces" ? "CASH" : m === "Virement" ? "VIR" : m.slice(0, 4).toUpperCase() };
+};
 
 /** Le reçu lui-même : document soigné, imprimable, aux couleurs d'Euliorix. */
 export function ReceiptDoc({ p, inv, client, who }: { p: Payment; inv: Invoice; client?: Profile; who: string }) {
@@ -1917,7 +1921,7 @@ export function ReceiptDoc({ p, inv, client, who }: { p: Payment; inv: Invoice; 
       <section className="mx-5 mt-4 overflow-hidden rounded-xl ring-1 ring-violet-100">
         {([
           ["Facture", <span key="f"><b>{inv.number}</b><span className="block text-[12px] font-normal text-nuit/55">{inv.label}</span></span>],
-          ["Payé par", <span key="m" className="inline-flex items-center gap-2"><span className={`rounded-md px-1.5 py-0.5 font-display text-[10px] font-extrabold ${tag.cls}`}>{tag.logo}</span><b>{p.method}</b></span>],
+          ["Payé par", <span key="m" className="inline-flex items-center gap-2">{tag.img ? <img src={tag.img} alt="" width={tag.w} height={160} className="h-6 w-auto rounded" /> : <span className="rounded-md bg-lavande px-1.5 py-0.5 font-display text-[10px] font-extrabold text-violet">{tag.logo}</span>}<b>{p.method}</b></span>],
           ...(ref ? [["Référence", <b key="r" className="break-all">{ref}</b>] as const] : []),
         ] as const).map(([k, v], n) => (
           <div key={k} className={`flex items-start justify-between gap-4 px-4 py-2.5 text-[13px] ${n % 2 ? "bg-lavande/40" : ""}`}>
@@ -2046,7 +2050,7 @@ function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; on
             {ONLINE.map((o) => (
               <button key={o.v} type="button" onClick={() => setMethod(o.v)}
                 className={`flex items-center gap-3 rounded-xl border-2 p-3 text-left transition-colors ${method === o.v ? "border-violet bg-lavande/50" : "border-violet-100 hover:border-violet-300"}`}>
-                <span className={`flex h-9 w-14 shrink-0 items-center justify-center rounded-lg font-display text-[11px] font-extrabold ${o.cls}`}>{o.logo}</span>
+                <img src={o.img} alt="" width={o.w} height={160} className="h-10 w-16 shrink-0 rounded-lg object-contain" />
                 <span className={`flex-1 text-[15px] ${method === o.v ? "font-semibold text-violet" : ""}`}>{o.v}</span>
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${method === o.v ? "border-violet bg-violet text-white" : "border-violet-200"}`}>{method === o.v && <Check className="h-3 w-3" strokeWidth={3.5} />}</span>
               </button>

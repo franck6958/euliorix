@@ -54,7 +54,7 @@ export function siteGraph() {
         areaServed: [{ "@type": "Country", name: "Cameroun" }, { "@type": "Place", name: "Afrique centrale" }],
         knowsLanguage: ["fr", "en"],
         currenciesAccepted: "XAF",
-        paymentAccepted: "Espèces, Orange Money, MTN Mobile Money, Visa, Mastercard, Virement",
+        paymentAccepted: "Espèces, Orange Money, MTN Mobile Money, Virement",
         priceRange: "80 000 – 1 200 000 FCFA",
         founder: { "@type": "Person", name: founder.name, jobTitle: founder.role, image: `${site.url}${founder.photo}` },
         contactPoint: [
@@ -94,7 +94,7 @@ export function siteGraph() {
         areaServed: { "@type": "Country", name: "Cameroun" },
         priceRange: "80 000 – 1 200 000 FCFA",
         currenciesAccepted: "XAF",
-        paymentAccepted: "Espèces, Orange Money, MTN Mobile Money, Visa, Mastercard, Virement",
+        paymentAccepted: "Espèces, Orange Money, MTN Mobile Money, Virement",
         parentOrganization: { "@id": ORG },
         sameAs: site.socials.map((s) => s.href),
       },
