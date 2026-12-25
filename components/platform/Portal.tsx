@@ -20,7 +20,7 @@ type PEvent = { id: string; project_id: string; body: string; created_at: string
 type Deliverable = { id: string; project_id: string; name: string; url: string; status: "a_valider" | "valide" | "modifs"; note: string; created_at: string };
 type Project = { id: string; client_id: string; name: string; stage: number; start_date: string; eta: string | null; mods_left: number; created_at: string; project_events: PEvent[]; deliverables: Deliverable[] };
 type Quote = { id: string; number: string; client_id: string; status: "demande" | "a_signer" | "signe" | "refuse"; lines: QuoteLine[]; signer: string | null; signed_at: string | null; project_id: string | null; created_at: string };
-type Payment = { id: string; number: string | null; invoice_id: string; client_id: string; amount: number; method: string; channel: "manuel" | "notchpay"; status: "en_attente" | "verifie" | "refuse"; note: string; reference?: string | null; created_at: string; verified_at: string | null };
+type Payment = { id: string; number: string | null; invoice_id: string; client_id: string; amount: number; method: string; channel: string; status: "en_attente" | "verifie" | "refuse"; note: string; reference?: string | null; created_at: string; verified_at: string | null };
 type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
 type Msg = { id: string; ticket_id: string; author_id: string; from_team: boolean; body: string; created_at: string };
 type Ticket = { id: string; client_id: string; subject: string; status: "ouvert" | "resolu"; created_at: string; messages: Msg[] };
@@ -52,11 +52,10 @@ const sumOf = (xs: { amount: number }[]) => xs.reduce((n, x) => n + x.amount, 0)
 const paidOf = (xs: Invoice[]) => xs.reduce((n, x) => n + x.paid, 0);
 const leftOf = (i: Invoice) => Math.max(0, i.amount - i.paid);
 const leftSum = (xs: Invoice[]) => xs.reduce((n, x) => n + leftOf(x), 0);
-/** Moyens de paiement en ligne (NotchPay) et hors ligne. */
+/** Moyens de paiement en ligne (SasPay) et hors ligne. */
 const ONLINE = [
   { v: "Orange Money", logo: "OM", cls: "bg-[#ff7900] text-white" },
   { v: "MTN MoMo", logo: "MoMo", cls: "bg-[#ffcc00] text-nuit" },
-  { v: "Carte Visa / Mastercard", logo: "VISA", cls: "bg-[#1a1f71] text-white" },
 ] as const;
 /** Dépôts que le client peut signaler (avec la référence de la transaction). */
 const DEPOSIT = ["Orange Money", "MTN MoMo", "Virement"];
@@ -366,7 +365,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
   const [openLead, setOpenLead] = useState<string | null>(null);
   const [aTab, setATab] = useState<Draft["status"]>("envoye");
   const [aEdit, setAEdit] = useState<Record<string, { subject: string; body: string }>>({});
-  // Retour de la page de paiement NotchPay : message, puis ouverture du reçu.
+  // Retour de la page de paiement SasPay : message, puis ouverture du reçu.
   const payBack = useRef(false);
   useEffect(() => {
     if (!data || payBack.current) return;
@@ -1527,7 +1526,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     if (m.k === "payments") {
       const i = data!.invoices.find((x) => x.id === m.id);
       if (!i) return null;
-      const list = i.payments.filter((p) => p.status !== "refuse" && !(p.channel === "notchpay" && p.status === "en_attente"));
+      const list = i.payments.filter((p) => p.status !== "refuse" && !(p.channel !== "manuel" && p.status === "en_attente"));
       return (
         <Dialog title={`Paiements · ${i.number}`} onClose={close}>
           <InvoiceSummary inv={i} />
@@ -2008,7 +2007,7 @@ function AmountPicker({ left, value, onChange }: { left: number; value?: number;
   );
 }
 
-/** Fenêtre « Payer la facture » : en ligne (NotchPay) ou, déjà payé autrement, le signaler. */
+/** Fenêtre « Payer la facture » : en ligne (SasPay) ou, déjà payé autrement, le signaler. */
 function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; online: boolean; onClose: () => void; busy: boolean; onDeclare: (d: { amount: number; method: string; reference: string }) => void }) {
   const left = leftOf(inv);
   const [amount, setAmount] = useState(left);
@@ -2027,7 +2026,7 @@ function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; on
       setGoing(false);
       return;
     }
-    window.location.href = r.url; // page de paiement sécurisée NotchPay
+    window.location.href = r.url; // page de paiement sécurisée SasPay
   }
 
   return (
@@ -2058,7 +2057,7 @@ function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; on
           <button type="button" disabled={!online || bad || going} onClick={payOnline} className="btn-spark mt-5 w-full !py-3.5 text-base disabled:opacity-50">
             {going ? "Ouverture de la page de paiement…" : <>Payer {fcfa(amount)}</>}
           </button>
-          <p className="mt-2 text-center text-xs text-nuit/50">Paiement sécurisé par NotchPay. Votre reçu apparaît ici dès que le paiement est confirmé.</p>
+          <p className="mt-2 text-center text-xs text-nuit/50">Paiement sécurisé par SasPay. Votre reçu apparaît ici dès que le paiement est confirmé.</p>
         </div>
       ) : (
         <form className="mt-4" onSubmit={(e) => {

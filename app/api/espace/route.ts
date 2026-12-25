@@ -8,7 +8,7 @@ import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/li
 import { ACCOUNTS, isCategory, type LedgerKind } from "@/lib/compta";
 import { guard, readJson, tooMany } from "@/lib/security";
 import { defaultCatalog } from "@/lib/platform";
-import { DEPOSIT_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, notchpayEnabled, recheckPending } from "@/lib/payments";
+import { DEPOSIT_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, recheckPending, saspayEnabled } from "@/lib/payments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export async function GET() {
   const team = me.role === "equipe";
   const mine = team ? "" : " where client_id = ?";
   const a: InValue[] = team ? [] : [me.id];
-  // Paiements en ligne restés en attente (client parti avant le retour) : on redemande leur état à NotchPay.
+  // Paiements en ligne restés en attente (client parti avant le retour) : on redemande leur état à SasPay.
   await recheckPending(team ? undefined : me.id).catch(() => undefined);
 
   const [profiles, projects, events, deliverables, quotes, invoices, tickets, messages, leads, payments] = await Promise.all([
@@ -64,7 +64,7 @@ export async function GET() {
         const paid = ok.length ? ok.reduce((n, p) => n + Number(p.amount), 0) : i.status === "payee" ? Number(i.amount) : 0;
         return { ...i, paid, payments: mine };
       }),
-      online: notchpayEnabled(),
+      online: saspayEnabled(),
       tickets: tickets.map((t) => ({ ...t, messages: messages.filter((m) => m.ticket_id === t.id).map((m) => ({ ...m, from_team: bool(m.from_team) })) })),
       leads,
       drafts,

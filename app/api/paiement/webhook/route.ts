@@ -1,33 +1,31 @@
 import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { confirmOnline } from "@/lib/payments";
+import { recheckPending } from "@/lib/payments";
 
 export const runtime = "nodejs";
 
 /**
- * Notification envoyée par NotchPay quand un paiement change d'état.
- * La signature (en-tête X-Notch-Signature, HMAC-SHA256 du corps brut avec la clé de hachage) est vérifiée,
- * puis l'état est redemandé à NotchPay avant de valider quoi que ce soit.
+ * Notification envoyée par SasPay quand une transaction change d'état.
+ * Signature : en-tête X-Webhook-Signature = HMAC-SHA256 (hexadécimal) de « horodatage.corps brut »,
+ * avec le secret de signature du webhook ; l'horodatage (X-Webhook-Timestamp) doit dater de moins de 5 minutes.
+ * Une fois la signature vérifiée, on redemande l'état des paiements en attente à SasPay avant de valider quoi que ce soit.
  */
 export async function POST(req: Request) {
-  const secret = process.env.NOTCHPAY_HASH_KEY;
+  const secret = process.env.SASPAY_WEBHOOK_SECRET;
   if (!secret) return NextResponse.json({ error: "Webhook non configuré" }, { status: 503 });
   const raw = await req.text();
-  const sig = req.headers.get("x-notch-signature") || "";
-  const expected = createHmac("sha256", secret).update(raw).digest("hex");
+  const ts = req.headers.get("x-webhook-timestamp") || "";
+  const sig = (req.headers.get("x-webhook-signature") || "").toLowerCase();
+  const age = Math.abs(Date.now() / 1000 - Number(ts));
+  if (!/^\d+$/.test(ts) || !(age <= 300)) return NextResponse.json({ error: "Horodatage invalide" }, { status: 401 });
+  const expected = createHmac("sha256", secret).update(`${ts}.${raw}`).digest("hex");
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return NextResponse.json({ error: "Signature invalide" }, { status: 401 });
 
   try {
-    const evt = JSON.parse(raw) as { type?: string; data?: { reference?: string; merchant_reference?: string; trxref?: string } };
-    if (evt.type?.startsWith("payment.")) {
-      const refs = [evt.data?.reference, evt.data?.merchant_reference, evt.data?.trxref].filter((x): x is string => !!x);
-      for (const r of refs) {
-        const res = await confirmOnline(r);
-        if (res.state !== "inconnu") break;
-      }
-    }
+    const evt = JSON.parse(raw) as { event?: string };
+    if (evt.event?.startsWith("transaction.")) await recheckPending(undefined, 10);
   } catch (e) {
     console.error("[paiement/webhook]", e);
   }

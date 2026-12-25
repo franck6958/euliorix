@@ -12,7 +12,7 @@ function siteUrl(req: Request) {
   return (process.env.SITE_URL || publicOrigin(req)).replace(/\/$/, "");
 }
 
-/** Le client démarre un paiement en ligne : on renvoie l'adresse de la page de paiement NotchPay. */
+/** Le client démarre un paiement en ligne : on renvoie l'adresse de la page de paiement SasPay. */
 export async function POST(req: Request) {
   const blocked = guard(req);
   if (blocked) return blocked;

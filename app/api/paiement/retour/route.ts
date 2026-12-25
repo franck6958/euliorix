@@ -4,20 +4,16 @@ import { confirmOnline } from "@/lib/payments";
 export const runtime = "nodejs";
 
 /**
- * Retour du client après la page de paiement NotchPay.
- * On redemande l'état du paiement à NotchPay (on ne se fie pas aux paramètres de l'adresse),
+ * Retour du client après la page de paiement SasPay (SasPay n'y renvoie qu'après un paiement réussi).
+ * On redemande l'état du paiement à SasPay (on ne se fie pas à l'adresse elle-même),
  * puis on renvoie le client vers son espace avec le résultat.
  */
 export async function GET(req: Request) {
   const u = new URL(req.url);
   const site = (process.env.SITE_URL || u.origin).replace(/\/$/, "");
-  // NotchPay renvoie notre référence dans « trxref » ou « reference » selon les cas : on essaie les deux.
-  const refs = [u.searchParams.get("trxref"), u.searchParams.get("reference")].filter((x): x is string => !!x && x.length < 120);
+  const p = u.searchParams.get("p") || "";
   let result: { state: string; id?: string } = { state: "inconnu" };
-  for (const r of refs) {
-    result = await confirmOnline(r).catch(() => ({ state: "attente" }));
-    if (result.state !== "inconnu") break;
-  }
+  if (/^[\w-]{6,64}$/.test(p)) result = await confirmOnline(p).catch(() => ({ state: "attente" }));
   const q = new URLSearchParams({ paiement: result.state });
   if (result.state === "ok" && result.id) q.set("recu", result.id);
   return NextResponse.redirect(`${site}/espace-client?${q}#mon-espace`, 303);
