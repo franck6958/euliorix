@@ -54,7 +54,7 @@ export function Header() {
           <Link
             href="/contact"
             aria-current={isActive("/contact") ? "page" : undefined}
-            className="ml-2 flex h-11 items-center px-3 text-[14px] xl:px-4 xl:text-[15px] gap-2 whitespace-nowrap rounded-full border-2 font-display font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet focus-visible:ring-offset-2 border-spark bg-spark text-nuit hover:border-violet hover:bg-violet hover:text-white"
+            className="ml-2 flex h-11 items-center px-3 text-[14px] xl:px-4 xl:text-[15px] gap-2 whitespace-nowrap rounded-full border-2 font-display font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet focus-visible:ring-offset-2 border-spark bg-spark text-nuit hover:border-spark-600 hover:bg-spark-600"
           >
             <MessageSquareText className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" /> Contact et devis
           </Link>
