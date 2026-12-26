@@ -1,8 +1,13 @@
 import Link from "@/components/Lien";
 import { Mail, MapPin, Phone } from "lucide-react";
+import { FacebookLogo, InstagramLogo, LinkedinLogo, TiktokLogo, YoutubeLogo } from "@phosphor-icons/react/ssr";
+import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { clientSpace, nav, services, site, whatsappUrl } from "@/lib/data";
 import { WhatsAppIcon } from "./WhatsAppIcon";
 import { CookieSettingsLink } from "./CookieBanner";
+
+/** Logo de chaque réseau social, d'après son nom. */
+const SOCIAL_ICON: Record<string, PhosphorIcon> = { Facebook: FacebookLogo, Instagram: InstagramLogo, TikTok: TiktokLogo, YouTube: YoutubeLogo, LinkedIn: LinkedinLogo };
 
 export function Footer() {
   return (
@@ -42,10 +47,18 @@ export function Footer() {
             <li className="flex items-center gap-3"><MapPin className="h-4 w-4 shrink-0 text-spark" />{site.city}</li>
           </ul>
           {site.socials.length > 0 && (
-            <ul className="mt-5 flex gap-3 text-sm">
-              {site.socials.map((s) => (
-                <li key={s.href}><a href={s.href} target="_blank" rel="noopener noreferrer" className="hover:text-white">{s.label}</a></li>
-              ))}
+            <ul className="mt-5 flex flex-wrap gap-2" aria-label="Euliorix sur les réseaux sociaux">
+              {site.socials.map((s) => {
+                const Ico = SOCIAL_ICON[s.label];
+                return (
+                  <li key={s.href}>
+                    <a href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`Euliorix sur ${s.label}`} title={s.label}
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-spark hover:text-nuit focus-visible:bg-spark focus-visible:text-nuit">
+                      {Ico ? <Ico className="h-[18px] w-[18px]" weight="fill" aria-hidden /> : <span className="text-xs font-semibold">{s.label.slice(0, 2)}</span>}
+                    </a>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

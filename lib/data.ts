@@ -24,6 +24,7 @@ export const site = {
     { label: "Instagram", href: "https://www.instagram.com/euliorix/" },
     { label: "TikTok", href: "https://www.tiktok.com/@euliorix" },
     { label: "YouTube", href: "https://www.youtube.com/@Euliorix" },
+    { label: "LinkedIn", href: "https://www.linkedin.com/company/euliorix" },
   ] as { label: string; href: string }[],
 };
 
