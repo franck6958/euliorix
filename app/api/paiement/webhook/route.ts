@@ -14,7 +14,6 @@ export const runtime = "nodejs";
  */
 export async function POST(req: Request) {
   const secret = process.env.SASPAY_WEBHOOK_SECRET;
-  if (!secret) return NextResponse.json({ error: "Webhook non configuré" }, { status: 503 });
   let raw: string;
   try {
     raw = await readText(req, 64_000);
@@ -23,6 +22,12 @@ export async function POST(req: Request) {
   }
   const ts = req.headers.get("x-webhook-timestamp") || "";
   const sig = (req.headers.get("x-webhook-signature") || "").toLowerCase();
+  // Vérification de l'adresse par SasPay à la création du webhook (requête non signée), ou secret pas encore
+  // enregistré : on répond que l'adresse est joignable, sans rien traiter.
+  if (!sig || !secret) {
+    if (!secret && sig) console.error("[paiement/webhook] SASPAY_WEBHOOK_SECRET manquant : événement ignoré");
+    return NextResponse.json({ ok: true, ignored: true });
+  }
   const age = Math.abs(Date.now() / 1000 - Number(ts));
   if (!/^\d+$/.test(ts) || !(age <= 300)) return NextResponse.json({ error: "Horodatage invalide" }, { status: 401 });
   const expected = createHmac("sha256", secret).update(`${ts}.${raw}`).digest("hex");
@@ -41,4 +46,12 @@ export async function POST(req: Request) {
     console.error("[paiement/webhook]", e);
   }
   return NextResponse.json({ ok: true });
+}
+
+/** Vérification de disponibilité (GET/HEAD) : aucune donnée renvoyée. */
+export function GET() {
+  return NextResponse.json({ ok: true });
+}
+export function HEAD() {
+  return new Response(null, { status: 200 });
 }
