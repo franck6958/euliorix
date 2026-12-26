@@ -30,7 +30,7 @@ export function Header() {
       <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-spark focus:px-4 focus:py-2 focus:text-nuit">
         Aller au contenu
       </a>
-      <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-6 px-5 sm:px-8">
+      <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-3 px-5 sm:gap-6 sm:px-8">
         <Logo />
         <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
           {nav.map((l) => (
@@ -38,45 +38,42 @@ export function Header() {
               key={l.href}
               href={l.href}
               aria-current={isActive(l.href) ? "page" : undefined}
-              className={`relative rounded-lg px-4 py-2 font-display text-[15px] font-semibold transition-colors hover:bg-lavande ${isActive(l.href) ? "text-violet" : "text-nuit/75"}`}
+              className={`relative whitespace-nowrap rounded-lg px-2 py-2 font-display text-[14px] xl:px-4 xl:text-[15px] font-semibold transition-colors hover:bg-lavande ${isActive(l.href) ? "text-violet" : "text-nuit/75"}`}
             >
               {l.label}
               {isActive(l.href) && <span className="absolute bottom-0.5 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-spark" />}
             </Link>
           ))}
-          <Link href="/contact" className="btn-spark ml-3 !py-2.5">
-            Contact et devis <ArrowRight className="h-4 w-4" />
-          </Link>
           <Link
-            href={clientSpace.href}
-            aria-label={clientSpace.label}
+            href={`${clientSpace.href}#mon-espace`}
             aria-current={isActive(clientSpace.href) ? "page" : undefined}
-            className={`group relative ml-2 flex h-11 w-11 items-center justify-center rounded-full border-2 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-violet/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-spark focus-visible:ring-offset-2 ${
-              isActive(clientSpace.href)
-                ? "border-violet bg-violet text-white"
-                : "border-violet/25 bg-white text-violet hover:border-violet hover:bg-violet hover:text-white"
-            }`}
+            className={`ml-2 flex h-11 items-center px-3 text-[14px] xl:ml-3 xl:px-4 xl:text-[15px] gap-2 whitespace-nowrap rounded-full border-2 font-display font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-spark focus-visible:ring-offset-2 ${isActive(clientSpace.href) ? "border-violet bg-violet text-white" : "border-violet/25 bg-white text-violet hover:border-violet hover:bg-violet hover:text-white"}`}
           >
-            <UserLock className="h-5 w-5" strokeWidth={2.2} />
-            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-spark" aria-hidden="true" />
-            <span
-              role="tooltip"
-              className="pointer-events-none absolute right-0 top-full mt-2.5 whitespace-nowrap rounded-lg bg-nuit px-3 py-1.5 font-display text-[13px] font-semibold text-white opacity-0 shadow-lg transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:opacity-100 translate-y-1"
-            >
-              {clientSpace.label}
-            </span>
+            <UserLock className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" /> Se connecter
+          </Link>
+          <Link href="/contact" className="btn-spark ml-2 whitespace-nowrap !py-2.5">
+            Contact et devis <ArrowRight className="hidden h-4 w-4 xl:block" />
           </Link>
         </nav>
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          aria-controls="menu-mobile"
-          aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-violet hover:bg-lavande lg:hidden"
-        >
-          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
+        <div className="flex items-center gap-2 lg:hidden">
+          <Link
+            href={`${clientSpace.href}#mon-espace`}
+            aria-current={isActive(clientSpace.href) ? "page" : undefined}
+            className={`flex h-11 items-center px-3 text-[13px] sm:px-4 sm:text-[15px] gap-2 whitespace-nowrap rounded-full border-2 font-display font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-spark focus-visible:ring-offset-2 ${isActive(clientSpace.href) ? "border-violet bg-violet text-white" : "border-violet/25 bg-white text-violet hover:border-violet hover:bg-violet hover:text-white"}`}
+          >
+            <UserLock className="h-4 w-4 min-[360px]:max-[419px]:hidden" strokeWidth={2.2} aria-hidden="true" /> <span className="max-[359px]:sr-only">Se connecter</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-controls="menu-mobile"
+            aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-violet hover:bg-lavande"
+          >
+            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
+        </div>
       </div>
       {!open && <Garland />}
       {open && (
