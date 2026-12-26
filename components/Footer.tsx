@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Lien";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { clientSpace, nav, services, site, whatsappUrl } from "@/lib/data";
 import { WhatsAppIcon } from "./WhatsAppIcon";

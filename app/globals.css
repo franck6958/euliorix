@@ -439,12 +439,12 @@
 .es-ring { animation: es-ring 1s ease-in-out; transform-origin: 50% 10%; }
 @keyframes es-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(16deg); } 30% { transform: rotate(-14deg); } 45% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } }
 .es-fade { animation: es-fade .2s ease-out both; }
-.es-toast { animation: es-toast .35s cubic-bezier(.3,1.4,.5,1) both; }
+.es-toast { width: max-content; max-width: calc(100vw - 2rem); animation: es-toast .35s cubic-bezier(.3,1.4,.5,1) both; }
 .es-bar { transform-origin: bottom; animation: es-bar .8s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes es-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes es-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes es-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes es-toast { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes es-toast { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @keyframes es-bar { from { transform: scaleY(0); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .cfg-total, .cfg-line, .es-view, .es-pop, .es-fade, .es-toast, .es-bar, .es-ring { animation: none !important; }
@@ -648,3 +648,8 @@
   .garland-halo { opacity: 0.6; }
   .garland-star { animation: none; opacity: 0.8; }
 }
+
+/* Barre de chargement entre deux pages (components/Lien.tsx) */
+.lien-barre { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 100; background: linear-gradient(90deg, transparent, #ff9d00, transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: lien-barre 1s linear infinite; }
+@keyframes lien-barre { from { background-position: -100% 0; } to { background-position: 200% 0; } }
+@media (prefers-reduced-motion: reduce) { .lien-barre { animation: none; background: #ff9d00; } }

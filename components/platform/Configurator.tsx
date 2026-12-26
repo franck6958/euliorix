@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/Lien";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Briefcase, Check, Clock, Code2, Database, Minus, Palette, Plus, Repeat, Shield, Smartphone } from "lucide-react";
 import { whatsappUrl } from "@/lib/data";

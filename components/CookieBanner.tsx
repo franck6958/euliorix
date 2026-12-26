@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/Lien";
 import { useEffect, useState } from "react";
 
 const KEY = "euliorix-consent";

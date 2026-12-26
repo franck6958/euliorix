@@ -94,7 +94,7 @@ export async function afterAction(action: string, me: Who, b: Record<string, unk
         break;
       case "quote.sign": {
         const q = await one<{ number: string }>("select number from quotes where id = ?", [id]);
-        await notifyTeam("devis", `${nameOf(me)} a signé le devis ${q?.number ?? ""}`.trim(), "Le projet et la facture d'acompte ont été créés.", "devis");
+        await notifyTeam("devis", `${nameOf(me)} a signé le devis ${q?.number ?? ""}`.trim(), "Aucun argent reçu pour l'instant : la facture d'acompte attend le paiement du client.", "devis");
         const inv = await one<{ number: string; label: string }>("select number, label from invoices where quote_id = ? order by created_at desc limit 1", [id]);
         if (inv) await notifyUser(me.id, "factures", `Facture ${inv.number} disponible`, inv.label, "factures");
         break;
@@ -103,7 +103,7 @@ export async function afterAction(action: string, me: Who, b: Record<string, unk
         await notifyUser(String(b.client), "factures", "Nouvelle facture", String(b.label ?? ""), "factures");
         break;
       case "payment.declare":
-        await notifyTeam("factures", `${nameOf(me)} a signalé un paiement`, "À vérifier, puis à valider.", "factures");
+        await notifyTeam("factures", `${nameOf(me)} dit avoir payé`, "Pas encore confirmé : vérifiez que l'argent est bien arrivé sur votre compte.", "factures");
         break;
     }
   } catch (e) {

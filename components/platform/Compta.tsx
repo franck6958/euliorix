@@ -77,7 +77,7 @@ export function ComptaView({
     const auto: Op[] = invoices.flatMap((i) => {
       const ok = i.payments.filter((p) => p.status === "verifie");
       // Anciennes factures marquées payées sans paiement détaillé.
-      const list = ok.length ? ok : i.status === "payee" && i.paid_at ? [{ id: `inv-${i.id}`, number: null, amount: i.amount, method: i.method || "Espèces", status: "verifie", created_at: i.paid_at, verified_at: i.paid_at }] : [];
+      const list = ok; // seul l'argent vérifié entre dans les comptes
       return list.map((p) => ({
         id: `pay-${p.id}`, kind: "entree" as const, amount: Number(p.amount), category: "Paiement client",
         label: `${i.number} · ${i.label}`, method: accountOf(p.method), date: (p.verified_at || p.created_at).slice(0, 10),

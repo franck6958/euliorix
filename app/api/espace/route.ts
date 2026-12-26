@@ -8,7 +8,7 @@ import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/li
 import { ACCOUNTS, isCategory, type LedgerKind } from "@/lib/compta";
 import { guard, readJson, tooMany } from "@/lib/security";
 import { defaultCatalog } from "@/lib/platform";
-import { DEPOSIT_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, recheckPending, saspayEnabled } from "@/lib/payments";
+import { DEPOSIT_METHODS, PayError, addPayment, checkAmount, markRefused, markVerified, recheckPending, saspayEnabled, saspayTestKey, MIN_PAYMENT } from "@/lib/payments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,11 +61,12 @@ export async function GET() {
       invoices: invoices.map((i) => {
         const mine = payments.filter((p) => p.invoice_id === i.id);
         const ok = mine.filter((p) => p.status === "verifie");
-        // Anciennes factures marquées « payée » sans paiement détaillé : on les considère réglées.
-        const paid = ok.length ? ok.reduce((n, p) => n + Number(p.amount), 0) : i.status === "payee" ? Number(i.amount) : 0;
-        return { ...i, paid, payments: mine };
+        // Payée = l'argent vérifié couvre la facture. Le statut est recalculé ici, jamais repris tel quel.
+        const paid = ok.reduce((n, p) => n + Number(p.amount), 0);
+        return { ...i, paid, status: paid > 0 && paid >= Number(i.amount) ? "payee" : "a_payer", payments: mine };
       }),
       online: saspayEnabled(),
+      testKey: team && saspayTestKey(),
       tickets: tickets.map((t) => ({ ...t, messages: messages.filter((m) => m.ticket_id === t.id).map((m) => ({ ...m, from_team: bool(m.from_team) })) })),
       leads,
       drafts,
@@ -410,7 +411,8 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
   async "invoice.create"(me, b) {
     needTeam(me);
     const label = txt(b.label, 200);
-    const amount = Math.max(0, Math.round(Number(b.amount) || 0));
+    const amount = Math.round(Number(b.amount));
+    if (!Number.isFinite(amount) || amount < MIN_PAYMENT || amount > 1_000_000_000) throw new Refus(`Le montant doit être d'au moins ${MIN_PAYMENT} FCFA.`);
     const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.due)) ? String(b.due) : addDays(7);
     if (!label) throw new Refus("Libellé manquant");
     if (!(await one("select id from profiles where id = ?", [String(b.client)]))) throw new Refus("Client introuvable");
@@ -431,6 +433,8 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     // Une même transaction ne peut servir qu'une fois.
     if (await one("select id from payments where lower(reference) = lower(?) and status <> 'refuse'", [reference])) throw new Refus("Cette référence de transaction a déjà été signalée.");
     await checkAmount(String(b.invoice), Math.round(Number(b.amount)));
+    // Référence refusée puis renvoyée : la base n'accepte chaque référence qu'une fois, on libère donc celle du refus (gardé dans l'historique).
+    await run("update payments set reference = reference || ' (refusé ' || substr(id, 1, 8) || ')' where lower(reference) = lower(?) and status = 'refuse'", [reference]);
     await addPayment({ invoiceId: String(b.invoice), clientId: me.id, amount: Math.round(Number(b.amount)), method, channel: "manuel", reference, note: txt(b.note, 300) });
   },
   // L'équipe a retrouvé la transaction dans son système : l'argent est arrivé.
@@ -438,6 +442,8 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     needTeam(me);
     const p = await one<{ invoice_id: string; amount: number }>("select invoice_id, amount from payments where id = ? and status = 'en_attente' and channel = 'manuel'", [String(b.id)]);
     if (!p) throw new Refus("Paiement introuvable ou déjà traité");
+    // Double contrôle : l'équipe recopie le montant lu dans son relevé, il doit être identique à celui signalé.
+    if (Math.round(Number(b.received)) !== Number(p.amount)) throw new Refus("Le montant de votre relevé ne correspond pas à celui signalé par le client. Ne confirmez pas : refusez ce dépôt et écrivez au client.");
     await checkAmount(p.invoice_id, Number(p.amount));
     await markVerified(String(b.id), me.id);
   },

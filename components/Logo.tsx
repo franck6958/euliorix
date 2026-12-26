@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/Lien";
 import { SantaHat } from "./SantaHat";
 
 /** Logo horizontal d'origine (logo-euliorix-site.png, 1729 × 418). Hauteur 36–44 px ordinateur, 28–32 px mobile. */

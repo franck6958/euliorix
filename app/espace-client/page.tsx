@@ -6,7 +6,8 @@ import { PageHero } from "@/components/PageHero";
 import { SectionHeading } from "@/components/SectionHeading";
 import { CtaBanner } from "@/components/CtaBanner";
 import { Stage } from "@/components/AboutMotion";
-import { ClientSpace } from "@/components/platform/ClientSpace";
+import { HorsConnexion } from "@/components/platform/HorsConnexion";
+import { LazyDemo } from "@/components/platform/LazyDemo";
 import { Portal } from "@/components/platform/Portal";
 
 export const metadata: Metadata = {
@@ -40,6 +41,7 @@ export default function EspaceClientPage() {
         </div>
       </section>
 
+      <HorsConnexion>
       <section className="px-5 py-14 sm:px-8 sm:py-20">
         <Stage className="mx-auto grid max-w-6xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {features.map((f, i) => (
@@ -61,11 +63,12 @@ export default function EspaceClientPage() {
             title="Pas encore client ? Faites un tour"
             intro="Voici à quoi ressemble un espace en cours de projet. Entrez comme client, ou regardez ce que l'équipe voit de son côté. Les personnes et les projets sont inventés."
           />
-          <ClientSpace />
+          <LazyDemo />
         </div>
       </section>
 
       <CtaBanner title="Prêt à démarrer votre projet ?" text="Créez votre espace en une minute, ou parlons d'abord de votre idée." />
+      </HorsConnexion>
     </>
   );
 }

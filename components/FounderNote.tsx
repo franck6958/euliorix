@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/Lien";
 import { Quote } from "lucide-react";
 import { founder } from "@/lib/data";
 import { Reveal } from "./Reveal";

@@ -1,16 +1,28 @@
 "use client";
-import Link from "next/link";
+import NextLink, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, X, ArrowRight, MessageSquareText, UserLock } from "lucide-react";
+import { Menu, X, ArrowRight, LoaderCircle, MessageSquareText, UserLock } from "lucide-react";
 import { clientSpace, nav } from "@/lib/data";
+import Link, { LoadingBar } from "./Lien";
 import { Logo } from "./Logo";
 import { Garland } from "./Garland";
+import { useSignedIn } from "./signedIn";
+
+/** Icône du bouton : elle tourne pendant le chargement de la page, pour montrer que le clic est pris en compte. */
+function LoginIcon({ className = "" }: { className?: string }) {
+  const { pending } = useLinkStatus();
+  return pending
+    ? <LoaderCircle className="h-4 w-4 animate-spin" strokeWidth={2.2} aria-label="Chargement" />
+    : <UserLock className={`h-4 w-4 ${className}`} strokeWidth={2.2} aria-hidden="true" />;
+}
 
 export function Header() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  // Déjà connecté sur ce navigateur : le bouton mène au tableau de bord, pas au formulaire.
+  const loginLabel = useSignedIn() ? "Mon espace" : "Se connecter";
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -35,6 +47,7 @@ export function Header() {
         <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
           {nav.map((l) => (
             <Link
+              later
               key={l.href}
               href={l.href}
               aria-current={isActive(l.href) ? "page" : undefined}
@@ -44,14 +57,16 @@ export function Header() {
               {isActive(l.href) && <span className="absolute bottom-0.5 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-spark" />}
             </Link>
           ))}
-          <Link
+          <NextLink
             href={`${clientSpace.href}#mon-espace`}
             aria-current={isActive(clientSpace.href) ? "page" : undefined}
             className={`ml-2 flex h-11 items-center px-3 text-[14px] xl:ml-3 xl:px-4 xl:text-[15px] gap-2 whitespace-nowrap rounded-full border-2 font-display font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-spark focus-visible:ring-offset-2 ${isActive(clientSpace.href) ? "border-violet bg-violet text-white" : "border-violet/25 bg-white text-violet hover:border-violet hover:bg-violet hover:text-white"}`}
           >
-            <UserLock className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" /> Se connecter
-          </Link>
+            <LoginIcon /> {loginLabel}
+            <LoadingBar />
+          </NextLink>
           <Link
+            later
             href="/contact"
             aria-current={isActive("/contact") ? "page" : undefined}
             className="ml-2 flex h-11 items-center px-3 text-[14px] xl:px-4 xl:text-[15px] gap-2 whitespace-nowrap rounded-full border-2 font-display font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet focus-visible:ring-offset-2 border-spark bg-spark text-nuit hover:border-spark-600 hover:bg-spark-600"
@@ -60,13 +75,14 @@ export function Header() {
           </Link>
         </nav>
         <div className="flex items-center gap-2 lg:hidden">
-          <Link
+          <NextLink
             href={`${clientSpace.href}#mon-espace`}
             aria-current={isActive(clientSpace.href) ? "page" : undefined}
             className={`flex h-11 items-center px-3 text-[13px] sm:px-4 sm:text-[15px] gap-2 whitespace-nowrap rounded-full border-2 font-display font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-spark focus-visible:ring-offset-2 ${isActive(clientSpace.href) ? "border-violet bg-violet text-white" : "border-violet/25 bg-white text-violet hover:border-violet hover:bg-violet hover:text-white"}`}
           >
-            <UserLock className="h-4 w-4 min-[360px]:max-[419px]:hidden" strokeWidth={2.2} aria-hidden="true" /> <span className="max-[359px]:sr-only">Se connecter</span>
-          </Link>
+            <LoginIcon className="min-[360px]:max-[419px]:hidden" /> <span className="max-[359px]:sr-only">{loginLabel}</span>
+            <LoadingBar />
+          </NextLink>
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}

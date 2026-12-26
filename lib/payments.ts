@@ -3,7 +3,7 @@
 // Côté serveur uniquement. Une facture peut être réglée en plusieurs fois ; seuls les paiements vérifiés comptent.
 // Seul le client crée un paiement : l'équipe ne fait que confirmer (argent reçu) ou refuser (rien reçu) un dépôt signalé.
 import { all, nextNumber, now, one, run, uid } from "./db";
-import { notifyUser } from "./notify";
+import { notifyTeam, notifyUser } from "./notify";
 import { logSecurity } from "./audit";
 
 /** Clé secrète SasPay : sk_test_… (bac à sable) ou sk_live_… (vrais paiements). */
@@ -23,7 +23,10 @@ export const MIN_PAYMENT = 100;
 
 export class PayError extends Error {}
 
-export const saspayEnabled = () => /^sk_(test|live)_/.test(KEY());
+/** Clé de bac à sable : ses paiements sont fictifs. */
+export const saspayTestKey = () => KEY().startsWith("sk_test_");
+/** Sur le site en ligne, seule une clé réelle active le paiement : un paiement fictif ne doit jamais marquer une facture comme payée. */
+export const saspayEnabled = () => KEY().startsWith("sk_live_") || (saspayTestKey() && process.env.NODE_ENV !== "production");
 
 type InvoiceRow = { id: string; number: string; client_id: string; label: string; amount: number; status: string };
 
@@ -31,10 +34,9 @@ type InvoiceRow = { id: string; number: string; client_id: string; label: string
 export async function balance(invoiceId: string) {
   const inv = await one<InvoiceRow>("select id, number, client_id, label, amount, status from invoices where id = ?", [invoiceId]);
   if (!inv) throw new PayError("Facture introuvable");
-  const r = await one<{ paid: number; n: number }>("select coalesce(sum(amount), 0) as paid, count(*) as n from payments where invoice_id = ? and status = 'verifie'", [invoiceId]);
-  let paid = Number(r?.paid ?? 0);
-  // Anciennes factures marquées « payée » avant l'arrivée des paiements détaillés.
-  if (!Number(r?.n) && inv.status === "payee") paid = Number(inv.amount);
+  // Seul l'argent réellement reçu compte : la somme des paiements vérifiés, jamais le statut écrit sur la facture.
+  const r = await one<{ paid: number }>("select coalesce(sum(amount), 0) as paid from payments where invoice_id = ? and status = 'verifie'", [invoiceId]);
+  const paid = Number(r?.paid ?? 0);
   return { inv, paid, left: Math.max(0, Number(inv.amount) - paid) };
 }
 
@@ -42,7 +44,7 @@ export async function balance(invoiceId: string) {
 async function refreshInvoice(invoiceId: string) {
   const { inv, paid } = await balance(invoiceId);
   const last = await one<{ method: string; verified_at: string }>("select method, verified_at from payments where invoice_id = ? and status = 'verifie' order by verified_at desc limit 1", [invoiceId]);
-  if (paid >= Number(inv.amount)) {
+  if (paid > 0 && paid >= Number(inv.amount)) {
     await run("update invoices set status = 'payee', method = ?, paid_at = ? where id = ?", [last?.method ?? null, last?.verified_at ?? now(), invoiceId]);
   } else {
     await run("update invoices set status = 'a_payer', method = ?, paid_at = null where id = ?", [last?.method ?? null, invoiceId]);
@@ -77,6 +79,11 @@ export async function markVerified(paymentId: string, by: string) {
   if (p) {
     await refreshInvoice(p.invoice_id);
     await notifyUser(p.client_id, "factures", "Paiement confirmé", `${Number(p.amount).toLocaleString("fr-FR")} FCFA reçus, merci ! Votre reçu est disponible.`, "factures");
+    // Paiement en ligne confirmé par SasPay : l'équipe est prévenue (pour un dépôt, c'est elle qui vient de confirmer).
+    if (by === "saspay") {
+      const inv = await one<{ number: string }>("select number from invoices where id = ?", [p.invoice_id]);
+      await notifyTeam("factures", `Argent reçu : ${Number(p.amount).toLocaleString("fr-FR")} FCFA`, `Facture ${inv?.number ?? ""}, paiement confirmé par SasPay.`, "factures");
+    }
   }
   return true;
 }

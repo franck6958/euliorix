@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-import Link from "next/link";
+import Link from "@/components/Lien";
 import { ArrowUpRight } from "lucide-react";
 import { projects } from "@/lib/data";
 import { Reveal } from "@/components/Reveal";

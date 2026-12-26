@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Lien";
 import { Check } from "lucide-react";
 import { type Offer, type Tone } from "@/lib/data";
 import { CountUp } from "./CountUp";

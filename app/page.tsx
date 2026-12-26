@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Lien";
 import { ArrowRight, Check } from "lucide-react";
 import { commitments, formatPrice, offers, projects, services, site, stats, values, whatsappUrl } from "@/lib/data";
 import { IconBadge } from "@/components/Icon";
