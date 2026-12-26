@@ -20,6 +20,8 @@ export const ONLINE_METHODS = ["Orange Money", "MTN MoMo"] as const;
 export const DEPOSIT_METHODS = ["Orange Money", "MTN MoMo", "Virement"] as const;
 /** Montant minimal d'un paiement, en FCFA. */
 export const MIN_PAYMENT = 100;
+/** Montant minimal accepté par SasPay pour un paiement en ligne (réponse de l'API : « Le montant minimum est de 200 XAF »). */
+export const ONLINE_MIN = 200;
 
 export class PayError extends Error {}
 
@@ -121,10 +123,20 @@ export function normalizePhone(raw: string) {
   return `+237${d}`;
 }
 /** Numéro masqué pour les journaux et l'affichage : jamais le numéro complet. */
+const fcfaText = (n: number) => `${Math.round(n).toLocaleString("fr-FR")} FCFA`;
 export const maskPhone = (p: string) => `•••• ${p.slice(-2)}`;
 
 type SasError = { message?: string; code?: string };
 type Envelope<T> = { success?: boolean; data?: T; error?: SasError | string };
+
+/** Premier message d'une erreur de champ ({ amount: ["…"] }). */
+const fieldMessage = (e: Record<string, unknown>) => {
+  for (const v of Object.values(e)) {
+    if (typeof v === "string") return v;
+    if (Array.isArray(v) && typeof v[0] === "string") return v[0];
+  }
+  return undefined;
+};
 
 /** Résumé d'une réponse SasPay pour le journal : jamais de numéro (suites de chiffres masquées) ni de clé. */
 const scrub = (v: unknown) => JSON.stringify(v ?? null).replace(/\d{6,}/g, "•••").replace(/sk_(test|live)_\w+/g, "sk_•••").slice(0, 280);
@@ -136,8 +148,8 @@ async function saspay<T>(path: string, init?: RequestInit): Promise<{ ok: boolea
     cache: "no-store",
   });
   const json = (await res.json().catch(() => ({}))) as Envelope<T> & SasError;
-  const e = json.error as (SasError & { detail?: string }) | string | undefined;
-  const error = typeof e === "object" && e ? { message: e.message || e.detail, code: e.code } : e ? { message: e } : res.ok ? undefined : { message: json.message, code: typeof json.code === "string" ? json.code : undefined };
+  const e = json.error as (SasError & { detail?: string } & Record<string, unknown>) | string | undefined;
+  const error = typeof e === "object" && e ? { message: e.message || e.detail || fieldMessage(e), code: e.code } : e ? { message: e } : res.ok ? undefined : { message: json.message, code: typeof json.code === "string" ? json.code : undefined };
   // Réponse sous enveloppe { success, data } ; certains exemples de la documentation montrent l'objet seul.
   const data = (json.data ?? (res.ok ? json : undefined)) as T | undefined;
   return { ok: res.ok && json.success !== false, status: res.status, data, error, raw: res.ok ? undefined : json };
@@ -186,6 +198,7 @@ export async function startPush(o: {
   );
   if (busy) return { id: busy.id, url: null, instructions: [], resumed: true };
 
+  if (o.amount < ONLINE_MIN) throw new PayError(`Le paiement en ligne commence à ${ONLINE_MIN} FCFA. En dessous, payez par transfert puis utilisez « J'ai déjà payé ».`);
   const { inv } = await checkAmount(o.invoiceId, o.amount);
   let payId: string;
   try {
@@ -221,12 +234,15 @@ export async function startPush(o: {
     await run("delete from payments where id = ? and status = 'en_attente'", [payId]);
     const code = r.error?.code || "";
     console.error("[saspay] softpay", r.status, code, o.method, maskPhone(phone));
-    await logSecurity("paiement_saspay_refuse", `${o.method} · ${inv.number}`, null, `HTTP ${r.status} ${r.ok ? "réponse sans identifiant " + scrub(r.data) : scrub(r.raw)}`);
+    const why = r.error?.message ? `${r.error.message} (HTTP ${r.status}${code ? `, ${code}` : ""})` : `HTTP ${r.status} ${r.ok ? "réponse sans identifiant " + scrub(r.data) : scrub(r.raw)}`;
+    await logSecurity("paiement_saspay_refuse", `${o.method} · ${inv.number} · ${fcfaText(o.amount)}`, null, why.replace(/\d{6,}/g, "•••").slice(0, 300));
     if (code === "prepayment_otp_missing") throw new OtpNeeded(await otpInstructions(network));
     if (code === "invalid_customer") throw new PayError("Le numéro ou vos informations ont été refusés. Vérifiez le numéro puis réessayez.");
     if (code === "invalid_method" || code === "no_route_available") throw new PayError(`${o.method} est momentanément indisponible. Essayez l'autre moyen ou réessayez plus tard.`);
     if (r.status === 409) throw new PayError("Ce paiement est déjà en cours de traitement. Patientez un instant.");
     if (r.status === 401 || r.status === 403) throw new PayError("Le paiement en ligne est momentanément indisponible. Payez par transfert puis utilisez « J'ai déjà payé », ou réessayez plus tard.");
+    // Refus d'un champ (montant, numéro…) : le message de SasPay est clair, on le montre tel quel.
+    if (r.status === 400 && r.error?.message && r.error.message.length < 200) throw new PayError(`Paiement refusé par SasPay : ${r.error.message}`);
     throw new PayError("Le paiement n'a pas pu démarrer. Réessayez dans un instant.");
   }
   await run("update payments set reference = ? where id = ?", [`${SOFTPAY}${r.data.id}`, payId]);

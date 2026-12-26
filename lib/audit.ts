@@ -13,7 +13,7 @@ export async function logSecurity(kind: SecurityKind, target = "", ip: string | 
 }
 
 export const recentEvents = () =>
-  all<{ id: string; kind: SecurityKind; target: string; ip: string; created_at: string }>("select id, kind, target, ip, created_at from security_events order by created_at desc limit 50");
+  all<{ id: string; kind: SecurityKind; target: string; ip: string; detail: string; created_at: string }>("select id, kind, target, ip, detail, created_at from security_events order by created_at desc limit 50");
 
 /** Prévient par e-mail à chaque connexion (ou changement sensible) sur un compte de l'équipe. */
 export async function alertTeam(email: string, title: string, ip: string | null) {

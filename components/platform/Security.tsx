@@ -43,7 +43,7 @@ export function MfaCard({ onDone, onCancel }: { onDone: () => void; onCancel: ()
   );
 }
 
-type Ev = { id: string; kind: string; target: string; ip: string; created_at: string };
+type Ev = { id: string; kind: string; target: string; ip: string; detail?: string; created_at: string };
 const LABEL: Record<string, string> = {
   connexion_equipe: "Connexion à l'espace équipe", code_faux: "Code e-mail incorrect", connexion_bloquee: "Connexion bloquée (trop d'essais)",
   "2fa_faux": "Second code incorrect", "2fa_active": "Double authentification activée", "2fa_desactivee": "Double authentification désactivée",
@@ -140,7 +140,10 @@ export function SecurityView() {
           <ul className="mt-3 divide-y divide-violet-100">
             {state.events.map((e) => (
               <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 text-sm">
-                <span className="min-w-0"><b>{LABEL[e.kind] || e.kind}</b> <span className="break-all text-nuit/60">{e.target}</span></span>
+                <span className="min-w-0">
+                  <b className={e.kind === "paiement_saspay_refuse" ? "text-red-800" : ""}>{LABEL[e.kind] || e.kind}</b> <span className="break-all text-nuit/60">{e.target}</span>
+                  {e.detail && <span className="mt-0.5 block break-words text-[13px] text-nuit/70">Raison : {e.detail}</span>}
+                </span>
                 <span className="text-[13px] text-nuit/55">{new Date(e.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}{e.ip && ` · ${e.ip}`}</span>
               </li>
             ))}

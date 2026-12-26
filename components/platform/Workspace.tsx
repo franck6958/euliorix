@@ -1793,6 +1793,8 @@ function AmountPicker({ left, value, onChange }: { left: number; value?: number;
   );
 }
 
+/** Montant minimal d'un paiement en ligne accepté par SasPay (FCFA). */
+const ONLINE_MIN = 200;
 /** Clé unique d'un essai de paiement : renvoyée telle quelle si la même demande repart (double clic, réseau coupé). */
 const newIdem = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
 /** 9 chiffres d'un numéro camerounais saisi avec ou sans +237, espaces ou points. */
@@ -1823,7 +1825,8 @@ function PayDialog({ inv, online, phone: myPhone, onClose, onPaid, busy, onDecla
   const idem = useRef(newIdem());
   const digits = cmDigits(phone);
   const phoneOk = /^6\d{8}$/.test(digits);
-  const bad = amount < 100 || amount > left || !phoneOk || (!!otpHelp && otp.trim().length < 3);
+  const tooSmall = amount < ONLINE_MIN;
+  const bad = tooSmall || amount > left || !phoneOk || (!!otpHelp && otp.trim().length < 3);
   const opName = method === "MTN MoMo" ? "MTN Mobile Money" : "Orange Money";
 
   async function payOnline() {
@@ -1937,6 +1940,7 @@ function PayDialog({ inv, online, phone: myPhone, onClose, onPaid, busy, onDecla
                   <p className="mt-1 text-[12px] text-nuit/60">Ce n&apos;est pas votre code secret Mobile Money : ne le saisissez jamais ici.</p>
                 </div>
               )}
+              {tooSmall && amount <= left && <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">Le paiement en ligne commence à {fcfa(ONLINE_MIN)}. En dessous, payez par transfert puis utilisez « J&apos;ai déjà payé ».</p>}
               {!online && <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">Le paiement en ligne sera bientôt disponible. En attendant, payez par transfert puis utilisez « J&apos;ai déjà payé ».</p>}
               {err && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{err}</p>}
               <button type="submit" disabled={!online || bad || step === "envoi"} aria-busy={step === "envoi"} className="btn-spark mt-5 w-full !py-3.5 text-base disabled:opacity-50">
