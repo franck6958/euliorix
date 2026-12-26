@@ -195,6 +195,9 @@ export function ensureSchema() {
       .then(() => db().execute("alter table profiles add column deleted_at text").catch(() => undefined))
       .then(() => db().execute("alter table profiles add column avatar text").catch(() => undefined))
       .then(() => db().execute("alter table leads add column deleted_at text").catch(() => undefined))
+      // Clé d'idempotence d'un paiement en ligne : un même essai (double clic, réseau coupé) ne crée qu'un paiement.
+      .then(() => db().execute("alter table payments add column idem text").catch(() => undefined))
+      .then(() => db().execute("create unique index if not exists payments_idem on payments(client_id, idem)").catch(() => undefined))
       .then(() => undefined)
       .catch((e) => {
         ready = null;

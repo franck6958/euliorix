@@ -1,4 +1,5 @@
-// Paiements des factures : en ligne (SasPay : Orange Money, MTN MoMo) ou par dépôt (transfert, virement).
+// Paiements des factures : en ligne (SasPay : demande Orange Money ou MTN MoMo envoyée sur le téléphone du client)
+// ou par dépôt (transfert, virement).
 // Côté serveur uniquement. Une facture peut être réglée en plusieurs fois ; seuls les paiements vérifiés comptent.
 // Seul le client crée un paiement : l'équipe ne fait que confirmer (argent reçu) ou refuser (rien reçu) un dépôt signalé.
 import { all, nextNumber, now, one, run, uid } from "./db";
@@ -57,11 +58,11 @@ export async function checkAmount(invoiceId: string, amount: number) {
 }
 
 /** Enregistre un paiement, toujours en attente de confirmation. Renvoie son identifiant. */
-export async function addPayment(p: { invoiceId: string; clientId: string; amount: number; method: string; channel: "manuel" | "saspay"; note?: string; reference?: string }) {
+export async function addPayment(p: { invoiceId: string; clientId: string; amount: number; method: string; channel: "manuel" | "saspay"; note?: string; reference?: string; idem?: string }) {
   const id = uid();
   await run(
-    "insert into payments(id, invoice_id, client_id, amount, method, channel, status, reference, note, created_at) values (?,?,?,?,?,?,'en_attente',?,?,?)",
-    [id, p.invoiceId, p.clientId, Math.round(p.amount), p.method, p.channel, p.reference ?? null, (p.note || "").slice(0, 300), now()],
+    "insert into payments(id, invoice_id, client_id, amount, method, channel, status, reference, note, created_at, idem) values (?,?,?,?,?,?,'en_attente',?,?,?,?)",
+    [id, p.invoiceId, p.clientId, Math.round(p.amount), p.method, p.channel, p.reference ?? null, (p.note || "").slice(0, 300), now(), p.idem ?? null],
   );
   return id;
 }
@@ -86,99 +87,211 @@ export async function markRefused(paymentId: string, by: string) {
 }
 
 /* ---------- SasPay ---------- */
+// Documentation : https://docs.saspay.me (POST /payments/softpay/, GET /payments/{id}/verify/, webhooks).
 
-type Envelope<T> = { success?: boolean; data?: T; error?: unknown };
+/** Code réseau SasPay de chaque moyen proposé (Cameroun). */
+const NETWORK: Record<(typeof ONLINE_METHODS)[number], string> = { "Orange Money": "orange_cm", "MTN MoMo": "mtn_cm" };
+/** Préfixe des références SasPay « softpay » (les anciennes références sont des sessions de paiement hébergées). */
+const SOFTPAY = "softpay:";
+/** Au-delà, une demande restée sans réponse est présentée comme expirée et un nouvel essai est permis. */
+export const PUSH_WINDOW_MS = 5 * 60 * 1000;
 
-async function saspay<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data?: T; error?: unknown }> {
+/** Il faut le code de paiement fourni par l'opérateur (OTP pré-paiement) : on renvoie ses instructions. */
+export class OtpNeeded extends PayError {
+  constructor(public instructions: string) {
+    super("Pour ce moyen de paiement, l'opérateur demande d'abord un code de paiement.");
+  }
+}
+
+/** Numéro camerounais (9 chiffres commençant par 6), avec ou sans +237. Renvoie le format international. */
+export function normalizePhone(raw: string) {
+  let d = String(raw || "").replace(/[\s.\-()]/g, "");
+  if (d.startsWith("+")) d = d.slice(1);
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.length === 12 && d.startsWith("237")) d = d.slice(3);
+  if (!/^6\d{8}$/.test(d)) throw new PayError("Numéro invalide : saisissez les 9 chiffres de votre numéro Mobile Money (ex. 6 70 00 00 00).");
+  return `+237${d}`;
+}
+/** Numéro masqué pour les journaux et l'affichage : jamais le numéro complet. */
+export const maskPhone = (p: string) => `•••• ${p.slice(-2)}`;
+
+type SasError = { message?: string; code?: string };
+type Envelope<T> = { success?: boolean; data?: T; error?: SasError | string };
+
+async function saspay<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data?: T; error?: SasError }> {
   const res = await fetch(`${API()}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${KEY()}`, "Content-Type": "application/json", Accept: "application/json", ...(init?.headers || {}) },
     cache: "no-store",
   });
-  const json = (await res.json().catch(() => ({}))) as Envelope<T>;
-  return { ok: res.ok && json.success !== false, status: res.status, data: json.data, error: json.error };
+  const json = (await res.json().catch(() => ({}))) as Envelope<T> & SasError;
+  const error = typeof json.error === "object" ? json.error : json.error ? { message: json.error } : res.ok ? undefined : { message: json.message, code: json.code };
+  // Réponse sous enveloppe { success, data } ; certains exemples de la documentation montrent l'objet seul.
+  const data = (json.data ?? (res.ok ? json : undefined)) as T | undefined;
+  return { ok: res.ok && json.success !== false, status: res.status, data, error };
 }
 
+/** Instructions de l'opérateur pour obtenir le code de paiement, d'après GET /pricing/my-rates/. */
+async function otpInstructions(network: string) {
+  const r = await saspay<{ network_code?: string; payin?: { otp_instructions?: string } }[]>("/pricing/my-rates/");
+  const row = Array.isArray(r.data) ? r.data.find((x) => x.network_code === network) : undefined;
+  return row?.payin?.otp_instructions || "Composez le code indiqué par votre opérateur pour obtenir votre code de paiement.";
+}
+
+type PayRow = { id: string; amount: number; status: string; reference: string | null; created_at: string };
+
 /**
- * Crée une session de paiement chez SasPay et renvoie l'adresse de sa page de paiement sécurisée.
- * L'identifiant de la session est gardé comme référence du paiement.
+ * Lance un paiement Mobile Money : SasPay envoie une demande sur le téléphone du client, qui la valide avec son code secret
+ * (jamais saisi sur notre site). Le montant est validé ici contre le reste à payer de la facture.
+ * Idempotent : la même clé `idem` (double clic, réseau coupé) renvoie le paiement déjà créé, sans nouvelle demande.
+ * Certains opérateurs passent par une page de paiement : on renvoie alors son adresse (`url`).
  */
-export async function startOnline(o: { invoiceId: string; client: { id: string; email: string; full_name: string; phone: string }; amount: number; method: string; siteUrl: string }) {
+export async function startPush(o: {
+  invoiceId: string;
+  client: { id: string; email: string; full_name: string };
+  amount: number;
+  method: (typeof ONLINE_METHODS)[number];
+  phone: string;
+  idem: string;
+  otp?: string;
+  siteUrl: string;
+}): Promise<{ id: string; url: string | null; instructions: string[]; resumed?: boolean }> {
   if (!saspayEnabled()) throw new PayError("Le paiement en ligne n'est pas encore activé. Vous pouvez payer par transfert puis nous prévenir.");
   if (!o.client.email) throw new PayError("Ajoutez votre adresse e-mail dans « Mon compte » pour payer en ligne.");
-  const { inv } = await checkAmount(o.invoiceId, o.amount);
-  const payId = await addPayment({ invoiceId: inv.id, clientId: o.client.id, amount: o.amount, method: o.method, channel: "saspay" });
+  if (!/^[\w-]{8,64}$/.test(o.idem)) throw new PayError("Demande invalide. Rechargez la page puis réessayez.");
+  const phone = normalizePhone(o.phone);
+  const otp = (o.otp || "").replace(/\s/g, "");
+  if (otp && !/^[\w-]{3,16}$/.test(otp)) throw new PayError("Code de paiement invalide.");
 
+  // Même essai déjà reçu : on renvoie le même paiement.
+  const same = await one<PayRow>("select id, amount, status, reference, created_at from payments where client_id = ? and idem = ?", [o.client.id, o.idem]);
+  if (same) return { id: same.id, url: null, instructions: [], resumed: true };
+  // Une demande est déjà en cours sur cette facture : on la suit au lieu d'en envoyer une seconde.
+  const since = new Date(Date.now() - PUSH_WINDOW_MS).toISOString();
+  const busy = await one<PayRow>(
+    "select id, amount, status, reference, created_at from payments where invoice_id = ? and channel = 'saspay' and status = 'en_attente' and reference like ? and created_at > ? order by created_at desc limit 1",
+    [o.invoiceId, `${SOFTPAY}%`, since],
+  );
+  if (busy) return { id: busy.id, url: null, instructions: [], resumed: true };
+
+  const { inv } = await checkAmount(o.invoiceId, o.amount);
+  let payId: string;
+  try {
+    payId = await addPayment({ invoiceId: inv.id, clientId: o.client.id, amount: o.amount, method: o.method, channel: "saspay", idem: o.idem });
+  } catch {
+    // Deux clics simultanés : l'index unique a gardé le premier.
+    const first = await one<PayRow>("select id, amount, status, reference, created_at from payments where client_id = ? and idem = ?", [o.client.id, o.idem]);
+    if (first) return { id: first.id, url: null, instructions: [], resumed: true };
+    throw new PayError("Le paiement n'a pas pu démarrer. Réessayez dans un instant.");
+  }
+
+  const [first_name, ...rest] = (o.client.full_name || "").trim().split(/\s+/);
+  const network = NETWORK[o.method];
   const body: Record<string, unknown> = {
     amount: `${Math.round(o.amount)}.00`,
     currency: "XAF",
     country: "CM",
-    customer_email: o.client.email,
-    customer_name: o.client.full_name || o.client.email,
+    network,
     description: `${inv.number} · ${inv.label}`.slice(0, 200),
+    customer: { email: o.client.email, first_name: first_name || "Client", last_name: rest.join(" ") || first_name || "Euliorix", phone },
+    metadata: { invoice: inv.number, payment: payId },
+    // Utilisée seulement si l'opérateur passe par une page de paiement.
     return_url: `${o.siteUrl}/api/paiement/retour?p=${payId}`,
-    metadata: { invoice: inv.number, payment: payId, method: o.method },
   };
-  if (o.client.phone) body.customer_phone = o.client.phone;
+  if (otp) body.otp = otp;
 
-  const r = await saspay<{ id?: string; checkout_url?: string }>("/checkout-sessions/", { method: "POST", body: JSON.stringify(body) });
-  if (!r.ok || !r.data?.id || !r.data.checkout_url) {
-    console.error("[saspay] init", r.status, r.error);
+  const r = await saspay<{ id?: string; status?: string; checkout_url?: string; instructions?: unknown }>("/payments/softpay/", {
+    method: "POST",
+    headers: { "Idempotency-Key": o.idem },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok || !r.data?.id) {
     await run("delete from payments where id = ? and status = 'en_attente'", [payId]);
+    const code = r.error?.code || "";
+    console.error("[saspay] softpay", r.status, code, o.method, maskPhone(phone));
+    if (code === "prepayment_otp_missing") throw new OtpNeeded(await otpInstructions(network));
+    if (code === "invalid_customer") throw new PayError("Le numéro ou vos informations ont été refusés. Vérifiez le numéro puis réessayez.");
+    if (code === "invalid_method" || code === "no_route_available") throw new PayError(`${o.method} est momentanément indisponible. Essayez l'autre moyen ou réessayez plus tard.`);
+    if (r.status === 409) throw new PayError("Ce paiement est déjà en cours de traitement. Patientez un instant.");
     throw new PayError("Le paiement n'a pas pu démarrer. Réessayez dans un instant.");
   }
-  await run("update payments set reference = ? where id = ?", [r.data.id, payId]);
-  return r.data.checkout_url;
+  await run("update payments set reference = ? where id = ?", [`${SOFTPAY}${r.data.id}`, payId]);
+  if (String(r.data.status || "").toUpperCase() === "FAILED") await refuseOnline(payId);
+  const instructions = Array.isArray(r.data.instructions) ? r.data.instructions.filter((x): x is string => typeof x === "string").slice(0, 6) : [];
+  const url = typeof r.data.checkout_url === "string" && /^https:\/\//.test(r.data.checkout_url) ? r.data.checkout_url : null;
+  return { id: payId, url, instructions };
+}
+
+export type OnlineState = "ok" | "echec" | "attente" | "expire" | "inconnu";
+
+/** Valide le paiement s'il a abouti pour le bon montant en FCFA, le refuse s'il a échoué. */
+async function settle(pay: PayRow, status: string, amount: unknown, currency: unknown): Promise<OnlineState | null> {
+  const st = status.toUpperCase();
+  if (st === "SUCCESS") {
+    if (Number(amount) >= Number(pay.amount) && (!currency || currency === "XAF")) {
+      await markVerified(pay.id, "saspay");
+      return "ok";
+    }
+    console.error("[saspay] montant ou devise inattendus", pay.id, amount, currency);
+    return "attente"; // laissé à vérifier par l'équipe
+  }
+  if (st === "FAILED" || st === "CANCELLED") {
+    await refuseOnline(pay.id);
+    return "echec";
+  }
+  return null;
 }
 
 /**
- * Demande à SasPay l'état réel d'un paiement (session puis transaction) et le valide s'il a abouti
- * pour le bon montant en FCFA. On ne se fie jamais à l'adresse de retour ni au contenu d'un webhook.
+ * Demande à SasPay l'état réel d'un paiement et le valide s'il a abouti pour le bon montant en FCFA.
+ * On ne se fie jamais au navigateur, à l'adresse de retour ni au contenu d'un webhook.
  */
-export async function confirmOnline(paymentId: string) {
-  const pay = await one<{ id: string; amount: number; status: string; reference: string | null }>(
-    "select id, amount, status, reference from payments where id = ? and channel = 'saspay'",
-    [paymentId],
-  );
-  if (!pay) return { state: "inconnu" as const };
-  if (pay.status === "verifie") return { state: "ok" as const, id: pay.id };
-  if (pay.status === "refuse") return { state: "echec" as const, id: pay.id };
-  if (!saspayEnabled() || !pay.reference) return { state: "attente" as const, id: pay.id };
+export async function confirmOnline(paymentId: string): Promise<{ state: OnlineState; id?: string }> {
+  const pay = await one<PayRow>("select id, amount, status, reference, created_at from payments where id = ? and channel = 'saspay'", [paymentId]);
+  if (!pay) return { state: "inconnu" };
+  if (pay.status === "verifie") return { state: "ok", id: pay.id };
+  if (pay.status === "refuse") return { state: "echec", id: pay.id };
+  const waiting = () => ({ state: (Date.now() - Date.parse(pay.created_at) > PUSH_WINDOW_MS ? "expire" : "attente") as OnlineState, id: pay.id });
+  if (!saspayEnabled() || !pay.reference) return waiting();
 
-  const s = await saspay<{ status?: string; transaction_id?: string | null; transaction_status?: string | null }>(`/checkout-sessions/${encodeURIComponent(pay.reference)}/status/`);
-  if (!s.ok || !s.data) {
-    console.error("[saspay] session", s.status, s.error);
-    return { state: "attente" as const, id: pay.id };
+  if (pay.reference.startsWith(SOFTPAY)) {
+    const v = await saspay<{ status?: string; requested_amount?: string | number; currency?: string }>(`/payments/${encodeURIComponent(pay.reference.slice(SOFTPAY.length))}/verify/`);
+    if (!v.ok || !v.data) {
+      console.error("[saspay] verify", v.status, v.error?.code);
+      return waiting();
+    }
+    const s = await settle(pay, String(v.data.status || ""), v.data.requested_amount, v.data.currency);
+    return s && s !== "attente" ? { state: s, id: pay.id } : waiting();
   }
-  const sessionStatus = String(s.data.status || "").toUpperCase();
 
+  // Anciens paiements par page hébergée (session de paiement).
+  const s = await saspay<{ status?: string; transaction_id?: string | null }>(`/checkout-sessions/${encodeURIComponent(pay.reference)}/status/`);
+  if (!s.ok || !s.data) {
+    console.error("[saspay] session", s.status, s.error?.code);
+    return waiting();
+  }
   if (s.data.transaction_id) {
     const t = await saspay<{ status?: string; requested_amount?: string | number; currency?: string }>(`/transactions/${encodeURIComponent(s.data.transaction_id)}/`);
-    if (!t.ok || !t.data) {
-      console.error("[saspay] transaction", t.status, t.error);
-      return { state: "attente" as const, id: pay.id };
-    }
-    const st = String(t.data.status || "").toUpperCase();
-    if (st === "SUCCESS" && Number(t.data.requested_amount) >= Number(pay.amount) && (!t.data.currency || t.data.currency === "XAF")) {
-      await markVerified(pay.id, "saspay");
-      return { state: "ok" as const, id: pay.id };
-    }
-    if (st === "FAILED" || st === "CANCELLED") {
-      await refuseOnline(pay.id);
-      return { state: "echec" as const, id: pay.id };
-    }
-    return { state: "attente" as const, id: pay.id };
+    if (!t.ok || !t.data) return waiting();
+    const r = await settle(pay, String(t.data.status || ""), t.data.requested_amount, t.data.currency);
+    return r && r !== "attente" ? { state: r, id: pay.id } : waiting();
   }
-
-  if (["EXPIRED", "CANCELLED", "CANCELED", "FAILED"].includes(sessionStatus)) {
+  if (["EXPIRED", "CANCELLED", "CANCELED", "FAILED"].includes(String(s.data.status || "").toUpperCase())) {
     await refuseOnline(pay.id);
-    return { state: "echec" as const, id: pay.id };
+    return { state: "echec", id: pay.id };
   }
-  return { state: "attente" as const, id: pay.id };
+  return waiting();
 }
 
 async function refuseOnline(id: string) {
   await run("update payments set status = 'refuse', verified_at = ?, verified_by = 'saspay' where id = ? and status = 'en_attente'", [now(), id]);
+}
+
+/** Paiement en ligne désigné par un webhook (identifiant de transaction SasPay). */
+export async function paymentBySaspayId(saspayId: string) {
+  if (!/^[\w-]{6,64}$/.test(saspayId)) return null;
+  const r = await one<{ id: string }>("select id from payments where channel = 'saspay' and reference = ?", [`${SOFTPAY}${saspayId}`]);
+  return r?.id ?? null;
 }
 
 /** Paiements en ligne restés en attente : on redemande leur état (au chargement de l'espace, ou sur webhook). */

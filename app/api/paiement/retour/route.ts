@@ -4,7 +4,7 @@ import { confirmOnline } from "@/lib/payments";
 export const runtime = "nodejs";
 
 /**
- * Retour du client après la page de paiement SasPay (SasPay n'y renvoie qu'après un paiement réussi).
+ * Retour du client après une page de paiement SasPay (anciens paiements, ou opérateur qui impose sa page).
  * On redemande l'état du paiement à SasPay (on ne se fie pas à l'adresse elle-même),
  * puis on renvoie le client vers son espace avec le résultat.
  */
