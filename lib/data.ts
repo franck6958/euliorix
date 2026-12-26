@@ -32,7 +32,7 @@ export const nav = [
   { href: "/a-propos", label: "À propos" },
 ];
 
-// Accès à l'espace client : affiché en icône dans l'en-tête, après « Contact et devis ».
+// Accès à l'espace client : bouton « Se connecter » dans l'en-tête, avant « Contact et devis ».
 export const clientSpace = { href: "/espace-client", label: "Espace client" };
 
 export type IconName =
