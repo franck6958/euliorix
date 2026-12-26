@@ -28,6 +28,24 @@ export async function notifyTeam(section: Section, title: string, body = "", lin
   }
 }
 
+/** E-mail à l'équipe (adresses TEAM_EMAILS) via Resend. Sans clé ou en cas d'échec : rien, sans bloquer. */
+export async function emailTeam(subject: string, text: string) {
+  const key = process.env.RESEND_API_KEY;
+  const to = (process.env.TEAM_EMAILS || "contact@euliorix.com").split(",").map((e) => e.trim()).filter(Boolean);
+  if (!key || !to.length) return;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: process.env.AUTH_EMAIL_FROM || "Euliorix <contact@euliorix.com>", to, subject, text }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) console.error("[notify] e-mail équipe non envoyé", res.status);
+  } catch {
+    console.error("[notify] e-mail équipe non envoyé");
+  }
+}
+
 export async function listFor(userId: string) {
   const [items, counts] = await Promise.all([
     all<Notification>("select id, section, title, body, link, created_at, read_at from notifications where user_id = ? order by created_at desc limit 40", [userId]),

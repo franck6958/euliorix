@@ -3,7 +3,7 @@
 // Côté serveur uniquement. Une facture peut être réglée en plusieurs fois ; seuls les paiements vérifiés comptent.
 // Seul le client crée un paiement : l'équipe ne fait que confirmer (argent reçu) ou refuser (rien reçu) un dépôt signalé.
 import { all, nextNumber, now, one, run, uid } from "./db";
-import { notifyTeam, notifyUser } from "./notify";
+import { emailTeam, notifyTeam, notifyUser } from "./notify";
 import { logSecurity } from "./audit";
 
 /** Clé secrète SasPay : sk_test_… (bac à sable) ou sk_live_… (vrais paiements). */
@@ -332,4 +332,40 @@ export async function recheckPending(clientId?: string, limit = 5) {
     clientId ? [clientId] : [],
   );
   await Promise.all(rows.map((r) => confirmOnline(r.id).catch(() => undefined)));
+  await alertStalePending().catch(() => undefined);
+}
+
+/** Délai après lequel un paiement en ligne toujours sans confirmation déclenche une alerte à l'équipe. */
+export const STALE_MS = 15 * 60 * 1000;
+
+/**
+ * Paiements en ligne restés « en attente » plus de 15 minutes : on redemande leur état à SasPay ; s'ils sont toujours
+ * sans réponse, l'équipe est prévenue (notification et e-mail), une seule fois par paiement, pour vérifier dans SasPay.
+ */
+export async function alertStalePending() {
+  if (!saspayEnabled()) return 0;
+  const before = new Date(Date.now() - STALE_MS).toISOString();
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const rows = await all<{ id: string; amount: number; method: string; created_at: string; number: string; client: string }>(
+    `select p.id, p.amount, p.method, p.created_at, i.number, coalesce(nullif(pr.company, ''), nullif(pr.full_name, ''), pr.email, '') as client
+     from payments p join invoices i on i.id = p.invoice_id left join profiles pr on pr.id = p.client_id
+     where p.channel = 'saspay' and p.status = 'en_attente' and p.reference is not null and p.alerted_at is null
+       and p.created_at < ? and p.created_at > ? order by p.created_at limit 10`,
+    [before, since],
+  );
+  let sent = 0;
+  for (const p of rows) {
+    const st = await confirmOnline(p.id).catch(() => null);
+    if (st && (st.state === "ok" || st.state === "echec")) continue; // réglé entre-temps
+    // Réservation de l'alerte : deux chargements simultanés n'en envoient qu'une.
+    const claim = await run("update payments set alerted_at = ? where id = ? and alerted_at is null", [now(), p.id]);
+    if (!claim.rowsAffected) continue;
+    const mins = Math.round((Date.now() - Date.parse(p.created_at)) / 60000);
+    const title = `Paiement en ligne sans confirmation : ${fcfaText(p.amount)}`;
+    const body = `${p.client || "Un client"} · facture ${p.number} · ${p.method}, lancé il y a ${mins} min. Vérifiez son statut dans SasPay (Transactions).`;
+    await notifyTeam("factures", title, body, "factures");
+    await emailTeam(`Euliorix : ${title}`, `${body}\n\nSi SasPay indique SUCCESS, l'argent est reçu mais le site ne l'a pas confirmé : signalez-le pour correction. Si la transaction est en échec ou abandonnée, rien à faire.`);
+    sent++;
+  }
+  return sent;
 }
