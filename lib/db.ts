@@ -192,6 +192,40 @@ const SCHEMA = [
     created_at text not null
   )`,
   `create index if not exists security_events_date on security_events(created_at)`,
+  // Mesure d'audience (rubrique « Audience » de l'espace équipe). Sans consentement : comptage anonyme
+  // (ni identifiant de visiteur, ni adresse IP). Avec « Accepter » : identifiant au hasard et adresse IP.
+  `create table if not exists visits (
+    id text primary key,
+    visitor text,
+    detailed integer not null default 0,
+    ip text,
+    user_id text,
+    lead_id text,
+    started_at text not null,
+    last_seen text not null,
+    pages integer not null default 1,
+    entry text not null,
+    current text not null,
+    source text not null default 'Direct',
+    referrer text not null default '',
+    campaign text not null default '',
+    device text not null default '',
+    os text not null default '',
+    browser text not null default '',
+    screen text not null default '',
+    lang text not null default '',
+    country text not null default ''
+  )`,
+  `create index if not exists visits_started on visits(started_at)`,
+  `create index if not exists visits_seen on visits(last_seen)`,
+  `create table if not exists pageviews (
+    id text primary key,
+    visit_id text not null,
+    path text not null,
+    at text not null
+  )`,
+  `create index if not exists pageviews_visit on pageviews(visit_id)`,
+  `create index if not exists pageviews_at on pageviews(at)`,
   // Limites de tentatives (connexion, codes, formulaires) : une ligne par clé « type:ip » ou « type:adresse ».
   `create table if not exists rate_limits (key text primary key, count integer not null, reset_at integer not null)`,
 ];

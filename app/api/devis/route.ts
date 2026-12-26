@@ -5,6 +5,7 @@ import { budgets, delays, projectTypes, site } from "@/lib/data";
 import { clientIp, verifyTurnstile } from "@/lib/turnstile";
 import { now as nowISO, run as dbRun, uid } from "@/lib/db";
 import { notifyTeam } from "@/lib/notify";
+import { linkLead } from "@/lib/analytics";
 import { guard, readJson, tooMany } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -67,10 +68,13 @@ export async function POST(req: Request) {
   // 1. Enregistrement dans la base de l'espace client (visible côté équipe, rubrique « Demandes du site »).
   let stored = false;
   try {
+    const leadId = uid();
     await dbRun(
       "insert into leads(id, name, email, phone, project_type, budget, delay, message, created_at) values (?,?,?,?,?,?,?,?,?)",
-      [uid(), d.name, d.email, d.phone, d.projectType, d.budget || "", d.delay || "", d.message || "", nowISO()],
+      [leadId, d.name, d.email, d.phone, d.projectType, d.budget || "", d.delay || "", d.message || "", nowISO()],
     );
+    // Visite qui a mené à cette demande (rubrique « Audience »).
+    await linkLead(body.visit, leadId);
     stored = true;
     await notifyTeam("demandes", `Nouvelle demande : ${d.name}`, `${d.projectType}${d.budget ? " · " + d.budget : ""}`, "demandes");
   } catch (e) {

@@ -10,6 +10,7 @@ import { keywords, siteGraph } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import { WebMcpTools } from "@/components/WebMcpTools";
 import { Snow } from "@/components/Snow";
+import { Tracker } from "@/components/Tracker";
 
 const sora = Sora({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-sora", display: "swap" });
 const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter", display: "swap" });
@@ -67,6 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <CookieBanner />
         <WebMcpTools />
         <Snow />
+        <Tracker />
       </body>
     </html>
   );

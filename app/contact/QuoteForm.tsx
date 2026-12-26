@@ -104,7 +104,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
       const res = await fetch("/api/devis", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, captcha, elapsed: Date.now() - startedAt.current }),
+        body: JSON.stringify({ ...data, captcha, elapsed: Date.now() - startedAt.current, visit: window.__euliorixVisit }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "L'envoi a échoué.");

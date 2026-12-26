@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
+  Activity, ArrowLeft, ArrowRight, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
   Pencil, Phone, PiggyBank, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
@@ -11,6 +11,7 @@ import { Configurator } from "./Configurator";
 import { ComptaView, type LedgerRow } from "./Compta";
 import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
 import { SecurityView } from "./Security";
+import { AudienceView } from "./Audience";
 import { act, nice, post, signOut } from "./api";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { NotificationBell, useNotifications } from "./Notifications";
@@ -271,6 +272,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   const nav: { v: string; icon: React.ReactNode; label: string; n?: number }[] = isTeam
     ? [
         { v: "dash", icon: <LayoutGrid className={ic} />, label: "Tableau de bord" },
+        { v: "audience", icon: <Activity className={ic} />, label: "Audience" },
         { v: "demandes", icon: <Inbox className={ic} />, label: "Demandes du site", n: (n as { leads: number }).leads },
         { v: "clients", icon: <Users className={ic} />, label: "Clients" },
         { v: "projets", icon: <Folder className={ic} />, label: "Projets" },
@@ -1232,12 +1234,12 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
 
   /* ----- Contenu ----- */
   const titles: Record<string, string> = isTeam
-    ? { dash: "Tableau de bord", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA", securite: "Sécurité" }
+    ? { dash: "Tableau de bord", audience: "Audience du site", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA", securite: "Sécurité" }
     : { dash: me.full_name ? `Bonjour ${me.full_name.split(" ")[0]}` : "Bonjour", projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
 
   let content: React.ReactNode;
   if (section === "projet") content = projectDetail(param);
-  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), compta: comptaView, support: supportView, assistant: assistantView, securite: () => <SecurityView /> }[section] || teamDash)();
+  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), compta: comptaView, support: supportView, assistant: assistantView, securite: () => <SecurityView />, audience: () => <AudienceView /> }[section] || teamDash)();
   else content = ({
     dash: clientDash, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView, compte: accountView,
     commander: () => (

@@ -16,7 +16,7 @@ function setConsent(v: Consent) {
   window.dispatchEvent(new CustomEvent("euliorix-consent", { detail: v }));
 }
 
-/** Bandeau de cookies : la mesure d'audience ne démarre qu'après « Accepter ». */
+/** Bandeau de cookies : comptage anonyme pour tous ; suivi détaillé (identifiant, adresse IP) seulement après « Accepter ». */
 export function CookieBanner() {
   const [visible, setVisible] = useState(false);
 
@@ -39,11 +39,11 @@ export function CookieBanner() {
       <div className="cut rounded-2xl border border-violet-100 bg-white p-4 shadow-2xl shadow-violet/20 sm:p-6">
         <p className="tag mb-2 hidden sm:block">Cookies</p>
         <p className="text-[13px] leading-relaxed text-nuit/80 sm:text-sm">
-          Nous aimerions mesurer l&apos;audience du site pour l&apos;améliorer. Rien n&apos;est mesuré sans votre accord.{" "}
+          Nous comptons les visites de façon anonyme (pages vues, provenance, appareil, pays) pour améliorer le site. Si vous acceptez, nous suivons aussi votre visite en détail : un identifiant gardé dans ce navigateur et votre adresse IP.{" "}
           <Link href="/cookies" className="font-semibold text-violet underline underline-offset-2">En savoir plus</Link>
         </p>
         <div className="mt-3 flex gap-3 sm:mt-5">
-          <button type="button" onClick={() => choose("refused")} className="btn-ghost flex-1 !px-3 !py-2 text-sm sm:!px-4 sm:!py-2.5">Tout refuser</button>
+          <button type="button" onClick={() => choose("refused")} className="btn-ghost flex-1 !px-3 !py-2 text-sm sm:!px-4 sm:!py-2.5">Refuser le suivi détaillé</button>
           <button type="button" onClick={() => choose("accepted")} className="btn-violet flex-1 !px-3 !py-2 text-sm sm:!px-4 sm:!py-2.5">Accepter</button>
         </div>
       </div>
