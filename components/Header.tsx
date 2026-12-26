@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, X, ArrowRight, UserLock } from "lucide-react";
+import { Menu, X, ArrowRight, MessageSquareText, UserLock } from "lucide-react";
 import { clientSpace, nav } from "@/lib/data";
 import { Logo } from "./Logo";
 import { Garland } from "./Garland";
@@ -51,8 +51,12 @@ export function Header() {
           >
             <UserLock className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" /> Se connecter
           </Link>
-          <Link href="/contact" className="btn-spark ml-2 whitespace-nowrap !py-2.5">
-            Contact et devis <ArrowRight className="hidden h-4 w-4 xl:block" />
+          <Link
+            href="/contact"
+            aria-current={isActive("/contact") ? "page" : undefined}
+            className="ml-2 flex h-11 items-center px-3 text-[14px] xl:px-4 xl:text-[15px] gap-2 whitespace-nowrap rounded-full border-2 font-display font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet focus-visible:ring-offset-2 border-spark bg-spark text-nuit hover:border-violet hover:bg-violet hover:text-white"
+          >
+            <MessageSquareText className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" /> Contact et devis
           </Link>
         </nav>
         <div className="flex items-center gap-2 lg:hidden">
