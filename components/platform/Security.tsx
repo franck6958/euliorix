@@ -47,7 +47,7 @@ type Ev = { id: string; kind: string; target: string; ip: string; created_at: st
 const LABEL: Record<string, string> = {
   connexion_equipe: "Connexion à l'espace équipe", code_faux: "Code e-mail incorrect", connexion_bloquee: "Connexion bloquée (trop d'essais)",
   "2fa_faux": "Second code incorrect", "2fa_active": "Double authentification activée", "2fa_desactivee": "Double authentification désactivée",
-  secours_utilise: "Code de secours utilisé", sessions_fermees: "Autres sessions fermées",
+  secours_utilise: "Code de secours utilisé", sessions_fermees: "Autres sessions fermées", paiement_saspay_refuse: "Paiement en ligne refusé par SasPay",
 };
 
 export function SecurityView() {

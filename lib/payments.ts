@@ -4,6 +4,7 @@
 // Seul le client crée un paiement : l'équipe ne fait que confirmer (argent reçu) ou refuser (rien reçu) un dépôt signalé.
 import { all, nextNumber, now, one, run, uid } from "./db";
 import { notifyUser } from "./notify";
+import { logSecurity } from "./audit";
 
 /** Clé secrète SasPay : sk_test_… (bac à sable) ou sk_live_… (vrais paiements). */
 const KEY = () => process.env.SASPAY_SECRET_KEY || "";
@@ -118,17 +119,21 @@ export const maskPhone = (p: string) => `•••• ${p.slice(-2)}`;
 type SasError = { message?: string; code?: string };
 type Envelope<T> = { success?: boolean; data?: T; error?: SasError | string };
 
-async function saspay<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data?: T; error?: SasError }> {
+/** Résumé d'une réponse SasPay pour le journal : jamais de numéro (suites de chiffres masquées) ni de clé. */
+const scrub = (v: unknown) => JSON.stringify(v ?? null).replace(/\d{6,}/g, "•••").replace(/sk_(test|live)_\w+/g, "sk_•••").slice(0, 280);
+
+async function saspay<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data?: T; error?: SasError; raw?: unknown }> {
   const res = await fetch(`${API()}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${KEY()}`, "Content-Type": "application/json", Accept: "application/json", ...(init?.headers || {}) },
     cache: "no-store",
   });
   const json = (await res.json().catch(() => ({}))) as Envelope<T> & SasError;
-  const error = typeof json.error === "object" ? json.error : json.error ? { message: json.error } : res.ok ? undefined : { message: json.message, code: json.code };
+  const e = json.error as (SasError & { detail?: string }) | string | undefined;
+  const error = typeof e === "object" && e ? { message: e.message || e.detail, code: e.code } : e ? { message: e } : res.ok ? undefined : { message: json.message, code: typeof json.code === "string" ? json.code : undefined };
   // Réponse sous enveloppe { success, data } ; certains exemples de la documentation montrent l'objet seul.
   const data = (json.data ?? (res.ok ? json : undefined)) as T | undefined;
-  return { ok: res.ok && json.success !== false, status: res.status, data, error };
+  return { ok: res.ok && json.success !== false, status: res.status, data, error, raw: res.ok ? undefined : json };
 }
 
 /** Instructions de l'opérateur pour obtenir le code de paiement, d'après GET /pricing/my-rates/. */
@@ -209,10 +214,12 @@ export async function startPush(o: {
     await run("delete from payments where id = ? and status = 'en_attente'", [payId]);
     const code = r.error?.code || "";
     console.error("[saspay] softpay", r.status, code, o.method, maskPhone(phone));
+    await logSecurity("paiement_saspay_refuse", `${o.method} · ${inv.number}`, null, `HTTP ${r.status} ${r.ok ? "réponse sans identifiant " + scrub(r.data) : scrub(r.raw)}`);
     if (code === "prepayment_otp_missing") throw new OtpNeeded(await otpInstructions(network));
     if (code === "invalid_customer") throw new PayError("Le numéro ou vos informations ont été refusés. Vérifiez le numéro puis réessayez.");
     if (code === "invalid_method" || code === "no_route_available") throw new PayError(`${o.method} est momentanément indisponible. Essayez l'autre moyen ou réessayez plus tard.`);
     if (r.status === 409) throw new PayError("Ce paiement est déjà en cours de traitement. Patientez un instant.");
+    if (r.status === 401 || r.status === 403) throw new PayError("Le paiement en ligne est momentanément indisponible. Payez par transfert puis utilisez « J'ai déjà payé », ou réessayez plus tard.");
     throw new PayError("Le paiement n'a pas pu démarrer. Réessayez dans un instant.");
   }
   await run("update payments set reference = ? where id = ?", [`${SOFTPAY}${r.data.id}`, payId]);

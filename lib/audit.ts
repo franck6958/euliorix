@@ -2,7 +2,7 @@
 import { all, now, run, uid } from "./db";
 import { site } from "./data";
 
-export type SecurityKind = "connexion_equipe" | "code_faux" | "connexion_bloquee" | "2fa_faux" | "2fa_active" | "2fa_desactivee" | "secours_utilise" | "sessions_fermees";
+export type SecurityKind = "connexion_equipe" | "code_faux" | "connexion_bloquee" | "2fa_faux" | "2fa_active" | "2fa_desactivee" | "secours_utilise" | "sessions_fermees" | "paiement_saspay_refuse";
 
 export async function logSecurity(kind: SecurityKind, target = "", ip: string | null = null, detail = "") {
   try {
