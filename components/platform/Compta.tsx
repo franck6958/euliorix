@@ -146,7 +146,8 @@ export function ComptaView({
   const cats = [...new Set(inP.map((o) => o.category))].sort();
 
   function exportCsv() {
-    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    // Un texte commençant par = + - @ serait exécuté comme une formule par Excel : on le neutralise avec une apostrophe.
+    const esc = (v: string | number) => `"${(typeof v === "string" && /^[\s]*[=+\-@]/.test(v) ? `'${v}` : String(v)).replace(/"/g, '""')}"`;
     const head = ["Date", "Type", "Catégorie", "Libellé", "Compte", "Client", "Entrée (FCFA)", "Sortie (FCFA)", "Note"];
     const lines = rows.map((o) => [o.date, o.kind === "entree" ? "Entrée" : "Sortie", o.category, o.label, o.method, clientName(o.client_id), o.kind === "entree" ? o.amount : "", o.kind === "sortie" ? o.amount : "", o.note].map(esc).join(";"));
     const total = ["", "", "", "TOTAL", "", "", rows.filter((o) => o.kind === "entree").reduce((n, o) => n + o.amount, 0), rows.filter((o) => o.kind === "sortie").reduce((n, o) => n + o.amount, 0), ""].map(esc).join(";");

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { InValue } from "@libsql/client";
-import { currentUser, type Profile } from "@/lib/auth";
+import { currentUser, mfaPending, type Profile } from "@/lib/auth";
 import { afterAction } from "@/lib/notify";
 import { aiEnabled, maybeScan, scan, sendDraft } from "@/lib/assistant";
 import { STAGES } from "@/lib/platform";
@@ -22,7 +22,8 @@ const txt = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 /* =================== Lecture =================== */
 export async function GET() {
   const me = await currentUser();
-  if (!me) return NextResponse.json({ user: null });
+  if (!me) return NextResponse.json({ user: null, mfa: await mfaPending() });
+  if (await tooMany(`lire:${me.id}`, 120, 60)) return NextResponse.json({ error: "Trop de demandes. Patientez une minute." }, { status: 429 });
   const team = me.role === "equipe";
   const mine = team ? "" : " where client_id = ?";
   const a: InValue[] = team ? [] : [me.id];
@@ -87,6 +88,8 @@ export async function POST(req: Request) {
     const b = await readJson<Body>(req);
     const handler = b.action ? ACTIONS[b.action] : undefined;
     if (!handler) throw new Refus("Action inconnue");
+    // Un client ne peut pas inonder l'équipe de demandes, messages ou devis.
+    if (me.role !== "equipe" && CREATES.has(b.action!) && (await tooMany(`creer:${me.id}`, 30, 3600))) throw new Refus("Trop d'envois en peu de temps. Réessayez dans une heure.");
     const result = await handler(me, b);
     await afterAction(b.action!, me, b); // notifications (une erreur ici ne bloque jamais l'action)
     return NextResponse.json({ ok: true, ...(result ?? {}) });
@@ -97,6 +100,7 @@ export async function POST(req: Request) {
   }
 }
 
+const CREATES = new Set(["ticket.create", "ticket.reply", "quote.request", "payment.declare"]);
 const needTeam = (me: Profile) => {
   if (me.role !== "equipe") throw new Refus("Action réservée à l'équipe");
 };

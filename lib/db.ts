@@ -173,6 +173,25 @@ const SCHEMA = [
     created_by text
   )`,
   `create index if not exists ledger_date on ledger(date)`,
+  // Double authentification de l'équipe (application type Google Authenticator) et codes de secours hachés.
+  `create table if not exists team_totp (
+    user_id text primary key references profiles(id) on delete cascade,
+    secret text not null,
+    enabled integer not null default 0,
+    last_step integer not null default 0,
+    recovery text not null default '[]',
+    created_at text not null
+  )`,
+  // Journal de sécurité (conservé 90 jours).
+  `create table if not exists security_events (
+    id text primary key,
+    kind text not null,
+    target text not null default '',
+    ip text not null default '',
+    detail text not null default '',
+    created_at text not null
+  )`,
+  `create index if not exists security_events_date on security_events(created_at)`,
   // Limites de tentatives (connexion, codes, formulaires) : une ligne par clé « type:ip » ou « type:adresse ».
   `create table if not exists rate_limits (key text primary key, count integer not null, reset_at integer not null)`,
 ];
@@ -195,6 +214,10 @@ export function ensureSchema() {
       .then(() => db().execute("alter table profiles add column deleted_at text").catch(() => undefined))
       .then(() => db().execute("alter table profiles add column avatar text").catch(() => undefined))
       .then(() => db().execute("alter table leads add column deleted_at text").catch(() => undefined))
+      // Session en attente du second facteur (0), ou complète (1, valeur des sessions existantes).
+      .then(() => db().execute("alter table sessions add column mfa_ok integer not null default 1").catch(() => undefined))
+      // Empreinte du navigateur qui a demandé le code de connexion.
+      .then(() => db().execute("alter table login_codes add column nonce text").catch(() => undefined))
       // Clé d'idempotence d'un paiement en ligne : un même essai (double clic, réseau coupé) ne crée qu'un paiement.
       .then(() => db().execute("alter table payments add column idem text").catch(() => undefined))
       .then(() => db().execute("create unique index if not exists payments_idem on payments(client_id, idem)").catch(() => undefined))

@@ -1,14 +1,27 @@
 import type { NextConfig } from "next";
 
-// Politique de contenu volontairement sans restriction sur les scripts (Next.js et Cloudflare Turnstile
-// en ont besoin) : elle bloque l'affichage du site dans un cadre étranger, les plugins,
-// la balise <base> injectée et l'envoi de formulaires vers un autre site.
+// Politique de contenu : tout vient du site lui-même, sauf la case anti-robot Cloudflare Turnstile.
+// « unsafe-inline » reste nécessaire pour les scripts : les pages sont pré-calculées (rapides, en cache) et Next.js y place
+// des scripts en ligne ; un code unique par visite (nonce) obligerait à recalculer chaque page.
+// connect-src et img-src limitent quand même l'envoi de données vers un autre site.
+const dev = process.env.NODE_ENV === "development";
+const turnstile = "https://challenges.cloudflare.com";
 const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' ${turnstile}${dev ? " 'unsafe-eval'" : ""}`,
+  "script-src-attr 'none'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self' ${turnstile}${dev ? " ws:" : ""}`,
+  `frame-src ${turnstile}`,
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "object-src 'none'",
   "form-action 'self'",
-  "upgrade-insecure-requests",
+  ...(dev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
 const nextConfig: NextConfig = {

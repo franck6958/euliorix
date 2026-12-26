@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
-  Pencil, Phone, PiggyBank, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Send, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
+  Pencil, Phone, PiggyBank, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
 import { STAGES, defaultCatalog, fcfa, linesTotals, quoteLines, type Cart, type QuoteLine } from "@/lib/platform";
@@ -10,6 +10,7 @@ import { fdate, initials } from "@/lib/demo";
 import { Configurator } from "./Configurator";
 import { ComptaView, type LedgerRow } from "./Compta";
 import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
+import { MfaCard, SecurityView } from "./Security";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { NotificationBell, useNotifications } from "./Notifications";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
@@ -107,12 +108,14 @@ const signOut = () => post("/api/auth/logout", {}).then(() => window.location.re
 /* =================================================================== */
 export function Portal() {
   const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
+  const [mfa, setMfa] = useState(false); // première étape passée, second facteur attendu
   const [initial, setInitial] = useState<{ uid: string; data: Data } | null>(null);
 
   const check = useCallback(async () => {
     try {
       const r = await fetch("/api/espace", { cache: "no-store" });
-      const j = (await r.json()) as { user: { id: string } | null; data?: Data };
+      const j = (await r.json()) as { user: { id: string } | null; mfa?: boolean; data?: Data };
+      setMfa(Boolean(j.mfa));
       if (j.user && j.data) setInitial({ uid: j.user.id, data: j.data });
       setSignedIn(Boolean(j.user));
     } catch {
@@ -124,6 +127,7 @@ export function Portal() {
   if (signedIn === undefined) {
     return <div className="flex h-64 items-center justify-center rounded-3xl bg-lavande/60"><div className="h-9 w-9 animate-spin rounded-full border-4 border-violet-100 border-t-violet" /></div>;
   }
+  if (mfa) return <MfaCard onDone={check} onCancel={signOut} />;
   return signedIn && initial ? <Workspace uid={initial.uid} initial={initial.data} /> : <AuthCard onSignedIn={check} />;
 }
 
@@ -547,6 +551,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
         { v: "compta", icon: <PiggyBank className={ic} />, label: "Comptabilité" },
         { v: "support", icon: <MessageCircle className={ic} />, label: "Messages", n: (n as { support: number }).support },
         { v: "assistant", icon: <Sparkles className={ic} />, label: "Assistant IA" },
+        { v: "securite", icon: <ShieldCheck className={ic} />, label: "Sécurité" },
       ]
     : [
         { v: "dash", icon: <Home className={ic} />, label: "Accueil" },
@@ -1468,12 +1473,12 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
 
   /* ----- Contenu ----- */
   const titles: Record<string, string> = isTeam
-    ? { dash: "Tableau de bord", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA" }
+    ? { dash: "Tableau de bord", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA", securite: "Sécurité" }
     : { dash: me.full_name ? `Bonjour ${me.full_name.split(" ")[0]}` : "Bonjour", projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
 
   let content: React.ReactNode;
   if (section === "projet") content = projectDetail(param);
-  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), compta: comptaView, support: supportView, assistant: assistantView }[section] || teamDash)();
+  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), compta: comptaView, support: supportView, assistant: assistantView, securite: () => <SecurityView /> }[section] || teamDash)();
   else content = ({
     dash: clientDash, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView, compte: accountView,
     commander: () => (

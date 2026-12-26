@@ -64,7 +64,25 @@ export function guard(req: Request): NextResponse | null {
 
 /** Lit le corps JSON en refusant ce qui dépasse la taille maximale (même sans en-tête Content-Length). */
 export async function readJson<T>(req: Request): Promise<T> {
-  const raw = await req.text();
-  if (raw.length > MAX_BODY) throw new SyntaxError("Corps trop volumineux");
-  return JSON.parse(raw) as T;
+  return JSON.parse(await readText(req)) as T;
 }
+
+/** Lit le corps morceau par morceau et s'arrête dès la limite : un envoi géant ne remplit jamais la mémoire du serveur. */
+export async function readText(req: Request, max = MAX_BODY): Promise<string> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      throw new BodyTooLarge("Corps trop volumineux");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+export class BodyTooLarge extends SyntaxError {}

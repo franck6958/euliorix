@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { AuthError, checkCode, createProfile, createSession, findByEmail } from "@/lib/auth";
+import { AuthError, checkCode, createProfile, createSession, findByEmail, sameBrowser } from "@/lib/auth";
+import { logSecurity } from "@/lib/audit";
 import { guard, readJson, tooMany } from "@/lib/security";
 import { clientIp } from "@/lib/turnstile";
 
@@ -19,15 +20,19 @@ export async function POST(req: Request) {
     let user;
     if (b.channel === "email") {
       const email = String(b.target || "").trim().toLowerCase().slice(0, 200);
+      if (!(await sameBrowser(`mail:${email}`))) throw new AuthError("Ce code a expiré ou a été demandé depuis un autre navigateur. Demandez un nouveau code.");
       // Au plus 10 essais de code par heure pour une même adresse, quels que soient l'IP et le nombre de codes demandés.
-      if (await tooMany(`verify-mail:${email}`, 10, 3600)) return NextResponse.json({ error: "Trop de tentatives pour cette adresse. Réessayez dans une heure." }, { status: 429 });
+      if (await tooMany(`verify-mail:${email}`, 10, 3600)) {
+        await logSecurity("connexion_bloquee", email, clientIp(req));
+        return NextResponse.json({ error: "Trop de tentatives pour cette adresse. Réessayez dans une heure." }, { status: 429 });
+      }
       await checkCode(`mail:${email}`, code);
       user = (await findByEmail(email)) ?? (await createProfile({ ...meta, email }));
     } else {
       throw new AuthError("Demande invalide.");
     }
-    await createSession(user.id);
-    return NextResponse.json({ ok: true });
+    const { mfa } = await createSession(user.id, clientIp(req));
+    return NextResponse.json({ ok: true, mfa });
   } catch (e) {
     if (e instanceof AuthError) return NextResponse.json({ error: e.message }, { status: 400 });
     console.error("[auth/verify]", e);

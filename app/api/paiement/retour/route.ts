@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { confirmOnline } from "@/lib/payments";
+import { publicOrigin } from "@/lib/origin";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
  */
 export async function GET(req: Request) {
   const u = new URL(req.url);
-  const site = (process.env.SITE_URL || u.origin).replace(/\/$/, "");
+  const site = (process.env.SITE_URL || publicOrigin(req)).replace(/\/$/, "");
   const p = u.searchParams.get("p") || "";
   let result: { state: string; id?: string } = { state: "inconnu" };
   if (/^[\w-]{6,64}$/.test(p)) result = await confirmOnline(p).catch(() => ({ state: "attente" }));

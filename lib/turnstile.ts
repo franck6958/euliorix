@@ -33,4 +33,13 @@ export async function verifyTurnstile(token: unknown, ip?: string | null): Promi
   }
 }
 
-export const clientIp = (req: Request) => req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || null;
+/**
+ * Adresse IP du visiteur derrière le CDN Hostinger : X-Real-IP, sinon la DERNIÈRE valeur de X-Forwarded-For
+ * (celle ajoutée par le CDN). Les premières valeurs et CF-Connecting-IP peuvent être écrites par le visiteur :
+ * s'y fier permettrait de contourner toutes les limites de tentatives.
+ * https://www.hostinger.com/support/hostinger-cdn-visitor-ip-addresses-in-logs-and-analytics/
+ */
+export function clientIp(req: Request): string | null {
+  const ip = req.headers.get("x-real-ip")?.trim() || req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() || "";
+  return /^[0-9a-fA-F:.]{3,45}$/.test(ip) ? ip : null;
+}

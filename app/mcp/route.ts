@@ -2,6 +2,10 @@
 // peuvent y lire les informations publiques d'Euliorix. Lecture seule, aucune donnée personnelle.
 import { AGENT_TOOLS, EMPTY_INPUT_SCHEMA, MCP_SERVER } from "@/lib/agent-tools";
 import { pageMarkdown } from "@/lib/markdown";
+import { BodyTooLarge, readText } from "@/lib/security";
+
+/** Nombre maximal d'appels groupés dans une requête : évite qu'une petite requête produise une réponse géante. */
+const MAX_BATCH = 10;
 
 type RpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 
@@ -56,12 +60,12 @@ function handle(msg: RpcRequest) {
 export async function POST(req: Request) {
   let body: unknown;
   try {
-    const text = await req.text();
-    if (text.length > 64_000) return json(fail(null, -32600, "Requête trop volumineuse."), 413);
-    body = JSON.parse(text);
-  } catch {
+    body = JSON.parse(await readText(req, 64_000));
+  } catch (e) {
+    if (e instanceof BodyTooLarge) return json(fail(null, -32600, "Requête trop volumineuse."), 413);
     return json(fail(null, -32700, "JSON invalide."), 400);
   }
+  if (Array.isArray(body) && body.length > MAX_BATCH) return json(fail(null, -32600, "Trop d'appels groupés."), 400);
   const messages = (Array.isArray(body) ? body : [body]) as RpcRequest[];
   // Les notifications (sans id) n'appellent pas de réponse.
   const replies = messages.filter((m) => m && typeof m === "object" && m.id !== undefined && m.id !== null).map(handle);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createProfile, createSession, findByEmail } from "@/lib/auth";
 import { publicOrigin } from "@/lib/origin";
+import { clientIp } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
 
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
     if (!u.email || !u.email_verified) return fail();
 
     const user = (await findByEmail(u.email)) ?? (await createProfile({ email: u.email, full_name: u.name }));
-    await createSession(user.id);
+    await createSession(user.id, clientIp(req));
     return NextResponse.redirect(`${origin}/espace-client#mon-espace`);
   } catch (e) {
     console.error("[auth/google]", e);

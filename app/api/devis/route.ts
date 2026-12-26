@@ -64,18 +64,8 @@ export async function POST(req: Request) {
 
   const record = { ...d, receivedAt: new Date().toISOString() };
 
-  // 1. Enregistrement de la demande (fichier local ; à remplacer par une base de données en production).
+  // 1. Enregistrement dans la base de l'espace client (visible côté équipe, rubrique « Demandes du site »).
   let stored = false;
-  try {
-    const dir = path.join(process.cwd(), "data");
-    await mkdir(dir, { recursive: true });
-    await appendFile(path.join(dir, "devis.jsonl"), JSON.stringify(record) + "\n", "utf8");
-    stored = true;
-  } catch (e) {
-    console.error("[devis] enregistrement impossible", e);
-  }
-
-  // 1 bis. Enregistrement dans la base de l'espace client (visible côté équipe, rubrique « Demandes du site »).
   try {
     await dbRun(
       "insert into leads(id, name, email, phone, project_type, budget, delay, message, created_at) values (?,?,?,?,?,?,?,?,?)",
@@ -85,6 +75,18 @@ export async function POST(req: Request) {
     await notifyTeam("demandes", `Nouvelle demande : ${d.name}`, `${d.projectType}${d.budget ? " · " + d.budget : ""}`, "demandes");
   } catch (e) {
     console.error("[devis] enregistrement en base impossible", e);
+  }
+
+  // 1 bis. Secours si la base ne répond pas : fichier local (sinon, pas de copie des données personnelles sur le disque).
+  if (!stored) {
+    try {
+      const dir = path.join(process.cwd(), "data");
+      await mkdir(dir, { recursive: true });
+      await appendFile(path.join(dir, "devis.jsonl"), JSON.stringify(record) + "\n", "utf8");
+      stored = true;
+    } catch (e) {
+      console.error("[devis] enregistrement impossible", e);
+    }
   }
 
   // 2. Envoi par e-mail via Resend, si la clé est configurée.

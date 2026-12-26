@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { confirmOnline, paymentBySaspayId, recheckPending } from "@/lib/payments";
+import { readText } from "@/lib/security";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,12 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const secret = process.env.SASPAY_WEBHOOK_SECRET;
   if (!secret) return NextResponse.json({ error: "Webhook non configuré" }, { status: 503 });
-  const raw = await req.text();
+  let raw: string;
+  try {
+    raw = await readText(req, 64_000);
+  } catch {
+    return NextResponse.json({ error: "Requête trop volumineuse" }, { status: 413 });
+  }
   const ts = req.headers.get("x-webhook-timestamp") || "";
   const sig = (req.headers.get("x-webhook-signature") || "").toLowerCase();
   const age = Math.abs(Date.now() / 1000 - Number(ts));
