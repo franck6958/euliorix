@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { recheckPending } from "@/lib/payments";
+import { confirmOnline, paymentBySaspayId, recheckPending } from "@/lib/payments";
 
 export const runtime = "nodejs";
 
@@ -8,7 +8,8 @@ export const runtime = "nodejs";
  * Notification envoyée par SasPay quand une transaction change d'état.
  * Signature : en-tête X-Webhook-Signature = HMAC-SHA256 (hexadécimal) de « horodatage.corps brut »,
  * avec le secret de signature du webhook ; l'horodatage (X-Webhook-Timestamp) doit dater de moins de 5 minutes.
- * Une fois la signature vérifiée, on redemande l'état des paiements en attente à SasPay avant de valider quoi que ce soit.
+ * Une fois la signature vérifiée, on redemande l'état du paiement à SasPay avant de valider quoi que ce soit
+ * (montant et devise contrôlés). Un même événement reçu plusieurs fois est sans effet : un paiement n'est validé qu'une fois.
  */
 export async function POST(req: Request) {
   const secret = process.env.SASPAY_WEBHOOK_SECRET;
@@ -24,8 +25,12 @@ export async function POST(req: Request) {
   if (a.length !== b.length || !timingSafeEqual(a, b)) return NextResponse.json({ error: "Signature invalide" }, { status: 401 });
 
   try {
-    const evt = JSON.parse(raw) as { event?: string };
-    if (evt.event?.startsWith("transaction.")) await recheckPending(undefined, 10);
+    const evt = JSON.parse(raw) as { event?: string; data?: { id?: string } };
+    if (evt.event?.startsWith("transaction.")) {
+      const id = await paymentBySaspayId(String(evt.data?.id || ""));
+      if (id) await confirmOnline(id);
+      else await recheckPending(undefined, 10);
+    }
   } catch (e) {
     console.error("[paiement/webhook]", e);
   }

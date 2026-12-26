@@ -1021,12 +1021,23 @@ function Chat({ ticketId, msgs }: { ticketId: string; msgs: { from: "client" | "
 
 function PayForm({ i, onPay }: { i: Invoice; onPay: (method: string) => void }) {
   const [m, setM] = useState("Orange Money");
+  const [tel, setTel] = useState("");
+  const [wait, setWait] = useState(false);
+  const telOk = /^6\d{8}$/.test(tel.replace(/\D/g, ""));
   const opts: [string, string, number][] = [
     ["Orange Money", "/paiement/orange-money.png", 160],
     ["MTN MoMo", "/paiement/mtn-mobile-money.png", 261],
   ];
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onPay(m); }}>
+    wait ? (
+      <div className="py-4 text-center" aria-live="polite">
+        <p className="font-display text-lg font-bold">Validez sur votre téléphone</p>
+        <p className="mt-1 text-[14px] text-nuit/70">Une demande {m} de <b>{fcfa(i.amount)}</b> vient d&apos;être envoyée. Confirmez-la avec votre code secret : cette fenêtre se met à jour toute seule.</p>
+        <p className="mt-4 text-[13px] font-semibold text-violet">En attente de confirmation…</p>
+        <p className="mt-3 text-xs text-nuit/45">Démonstration : aucun paiement réel.</p>
+      </div>
+    ) : (
+    <form onSubmit={(e) => { e.preventDefault(); if (!telOk) return; setWait(true); window.setTimeout(() => onPay(m), 2200); }}>
       <div className="mb-4 flex items-center justify-between gap-4 rounded-xl bg-lavande p-4">
         <span className="text-sm">{i.label}<span className="block font-mono text-xs text-nuit/50">{i.id}</span></span>
         <b className="whitespace-nowrap font-display text-xl">{fcfa(i.amount)}</b>
@@ -1039,10 +1050,17 @@ function PayForm({ i, onPay }: { i: Invoice; onPay: (method: string) => void }) 
           </button>
         ))}
       </div>
-      <p className="mt-3 text-[13px] text-nuit/55">Vous êtes redirigé vers la page de paiement sécurisée SasPay : saisissez votre numéro, puis validez la demande reçue sur votre téléphone avec votre code secret.</p>
-      <button className="btn-spark mt-4 w-full">Payer {fcfa(i.amount)}</button>
+      <label className="block text-sm font-semibold">Numéro {m}
+        <div className="mt-1.5 flex overflow-hidden rounded-xl border border-violet-200 bg-white focus-within:border-violet">
+          <span className="flex items-center bg-lavande px-3 font-semibold text-nuit/70">+237</span>
+          <input value={tel} onChange={(e) => setTel(e.target.value)} inputMode="tel" placeholder="6 70 00 00 00" className="min-w-0 flex-1 px-3 py-2.5 outline-none" />
+        </div>
+      </label>
+      <p className="mt-3 text-[13px] text-nuit/55">Vous restez sur le site : la demande arrive sur votre téléphone et vous la validez avec votre code secret, jamais demandé ici.</p>
+      <button disabled={!telOk} className="btn-spark mt-4 w-full disabled:opacity-50">Payer {fcfa(i.amount)}</button>
       <p className="mt-3 text-center text-xs text-nuit/45">Démonstration : aucun paiement réel.</p>
     </form>
+    )
   );
 }
 

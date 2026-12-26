@@ -475,6 +475,14 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     await load();
     return true;
   }
+  /** Paiement en ligne confirmé : on recharge les factures puis on ouvre le reçu. */
+  const onPaid = useCallback((id: string) => {
+    window.setTimeout(async () => {
+      await load();
+      setView("factures");
+      setModal({ k: "receipt", id });
+    }, 1400);
+  }, [load]);
   function go(v: string) {
     setView(v);
     setModal(null);
@@ -1521,7 +1529,7 @@ function Workspace({ uid, initial }: { uid: string; initial: Data }) {
     if (m.k === "howpay") {
       const i = data!.invoices.find((x) => x.id === m.id);
       if (!i) return null;
-      return <PayDialog inv={i} online={data!.online} onClose={close} busy={busy} onDeclare={(d) => run(() => act("payment.declare", { invoice: i.id, ...d }), "Merci ! Nous vérifions votre dépôt, puis votre reçu apparaît ici.").then(close)} />;
+      return <PayDialog inv={i} online={data!.online} phone={data!.profiles.find((p) => p.id === uid)?.phone || ""} onClose={close} onPaid={onPaid} busy={busy} onDeclare={(d) => run(() => act("payment.declare", { invoice: i.id, ...d }), "Merci ! Nous vérifions votre dépôt, puis votre reçu apparaît ici.").then(close)} />;
     }
     if (m.k === "payments") {
       const i = data!.invoices.find((x) => x.id === m.id);
@@ -2011,58 +2019,216 @@ function AmountPicker({ left, value, onChange }: { left: number; value?: number;
   );
 }
 
-/** Fenêtre « Payer la facture » : en ligne (SasPay) ou, déjà payé autrement, le signaler. */
-function PayDialog({ inv, online, onClose, busy, onDeclare }: { inv: Invoice; online: boolean; onClose: () => void; busy: boolean; onDeclare: (d: { amount: number; method: string; reference: string }) => void }) {
+/** Clé unique d'un essai de paiement : renvoyée telle quelle si la même demande repart (double clic, réseau coupé). */
+const newIdem = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+/** 9 chiffres d'un numéro camerounais saisi avec ou sans +237, espaces ou points. */
+const cmDigits = (v: string) => {
+  let d = v.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.length === 12 && d.startsWith("237")) d = d.slice(3);
+  return d;
+};
+
+type PayStep = "saisie" | "envoi" | "attente" | "page" | "ok" | "echec" | "expire" | "annule";
+
+/** Fenêtre « Payer la facture » : Mobile Money sans quitter le site (SasPay) ou, déjà payé autrement, le signaler. */
+function PayDialog({ inv, online, phone: myPhone, onClose, onPaid, busy, onDeclare }: { inv: Invoice; online: boolean; phone: string; onClose: () => void; onPaid: (paymentId: string) => void; busy: boolean; onDeclare: (d: { amount: number; method: string; reference: string }) => void }) {
   const left = leftOf(inv);
   const [amount, setAmount] = useState(left);
   const [method, setMethod] = useState<string>(ONLINE[0].v);
+  const [phone, setPhone] = useState(() => (/^6\d{8}$/.test(cmDigits(myPhone || "")) ? cmDigits(myPhone) : ""));
   const [tab, setTab] = useState<"ligne" | "deja">(online ? "ligne" : "deja");
   const [err, setErr] = useState("");
-  const [going, setGoing] = useState(false);
-  const bad = amount < 100 || amount > left;
+  const [step, setStep] = useState<PayStep>("saisie");
+  const [payId, setPayId] = useState("");
+  const [pageUrl, setPageUrl] = useState("");
+  const [tips, setTips] = useState<string[]>([]);
+  const [otpHelp, setOtpHelp] = useState("");
+  const [otp, setOtp] = useState("");
+  const [resumed, setResumed] = useState(false);
+  const idem = useRef(newIdem());
+  const digits = cmDigits(phone);
+  const phoneOk = /^6\d{8}$/.test(digits);
+  const bad = amount < 100 || amount > left || !phoneOk || (!!otpHelp && otp.trim().length < 3);
+  const opName = method === "MTN MoMo" ? "MTN Mobile Money" : "Orange Money";
 
   async function payOnline() {
+    if (step === "envoi") return; // bouton déjà désactivé : garde-fou contre un double envoi
     setErr("");
-    setGoing(true);
-    const r = await post("/api/paiement", { invoice: inv.id, amount, method });
-    if (r.error || typeof r.url !== "string") {
-      setErr(String(r.error || "Le paiement n'a pas pu démarrer."));
-      setGoing(false);
+    setStep("envoi");
+    const r = await post("/api/paiement", { invoice: inv.id, amount, method, phone: digits, idem: idem.current, otp: otpHelp ? otp : undefined });
+    if (r.error) {
+      // Le code de paiement de l'opérateur est requis : le corps de la demande change, donc nouvelle clé d'essai.
+      if (typeof r.otp === "string") {
+        setOtpHelp(r.otp);
+        idem.current = newIdem();
+      }
+      setErr(String(r.error));
+      setStep("saisie");
       return;
     }
-    window.location.href = r.url; // page de paiement sécurisée SasPay
+    setPayId(String(r.id));
+    setResumed(!!r.resumed);
+    setTips(Array.isArray(r.instructions) ? (r.instructions as unknown[]).filter((x): x is string => typeof x === "string") : []);
+    if (typeof r.url === "string" && r.url) {
+      setPageUrl(r.url);
+      setStep("page");
+    } else setStep("attente");
   }
+
+  // Suivi automatique : on demande l'état au serveur (qui interroge SasPay) jusqu'au résultat final.
+  useEffect(() => {
+    if (!payId || (step !== "attente" && step !== "page")) return;
+    let stop = false;
+    let timer = 0;
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/paiement?id=${encodeURIComponent(payId)}`, { cache: "no-store" });
+        const j = (await res.json().catch(() => ({}))) as { state?: string };
+        if (stop) return;
+        if (j.state === "ok") return setStep("ok");
+        if (j.state === "echec") return setStep("echec");
+        if (j.state === "expire") return setStep("expire");
+      } catch {
+        /* coupure réseau : on réessaie au prochain passage */
+      }
+      if (!stop) timer = window.setTimeout(tick, 4000);
+    };
+    timer = window.setTimeout(tick, 3000);
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [payId, step]);
+
+  useEffect(() => {
+    if (step === "ok" && payId) onPaid(payId);
+  }, [step, payId, onPaid]);
+
+  /** Nouvel essai : nouvelle clé, mêmes choix. */
+  function retry() {
+    idem.current = newIdem();
+    setPayId("");
+    setPageUrl("");
+    setTips([]);
+    setErr("");
+    setResumed(false);
+    setStep("saisie");
+  }
+
+  const live = step === "envoi" || step === "attente" || step === "page";
 
   return (
     <Dialog title="Payer la facture" onClose={onClose}>
       <InvoiceSummary inv={inv} />
-      <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-lavande p-1">
-        {([["ligne", "Payer maintenant"], ["deja", "J'ai déjà payé"]] as const).map(([v, l]) => (
-          <button key={v} type="button" onClick={() => setTab(v)} className={`rounded-lg py-2 text-sm font-semibold transition-colors ${tab === v ? "bg-white text-violet shadow-sm" : "text-nuit/60 hover:text-violet"}`}>{l}</button>
-        ))}
-      </div>
+      {step === "saisie" && (
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-lavande p-1">
+          {([["ligne", "Payer maintenant"], ["deja", "J'ai déjà payé"]] as const).map(([v, l]) => (
+            <button key={v} type="button" onClick={() => setTab(v)} className={`rounded-lg py-2 text-sm font-semibold transition-colors ${tab === v ? "bg-white text-violet shadow-sm" : "text-nuit/60 hover:text-violet"}`}>{l}</button>
+          ))}
+        </div>
+      )}
 
       {tab === "ligne" ? (
-        <div className="mt-4">
-          <AmountPicker left={left} onChange={setAmount} />
-          <p className="mt-4 text-sm font-semibold">Avec quoi voulez-vous payer ?</p>
-          <div className="mt-2 grid gap-2">
-            {ONLINE.map((o) => (
-              <button key={o.v} type="button" onClick={() => setMethod(o.v)}
-                className={`flex items-center gap-3 rounded-xl border-2 p-3 text-left transition-colors ${method === o.v ? "border-violet bg-lavande/50" : "border-violet-100 hover:border-violet-300"}`}>
-                <img src={o.img} alt="" width={o.w} height={160} className="h-10 w-16 shrink-0 rounded-lg object-contain" />
-                <span className={`flex-1 text-[15px] ${method === o.v ? "font-semibold text-violet" : ""}`}>{o.v}</span>
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${method === o.v ? "border-violet bg-violet text-white" : "border-violet-200"}`}>{method === o.v && <Check className="h-3 w-3" strokeWidth={3.5} />}</span>
+        step === "saisie" || step === "envoi" ? (
+          <form className="mt-4" onSubmit={(e) => { e.preventDefault(); if (!bad && online) payOnline(); }}>
+            <fieldset disabled={step === "envoi"} className="contents">
+              <AmountPicker left={left} onChange={setAmount} />
+              <p id="pay-op" className="mt-4 text-sm font-semibold">Avec quoi voulez-vous payer ?</p>
+              <div role="radiogroup" aria-labelledby="pay-op" className="mt-2 grid grid-cols-2 gap-2">
+                {ONLINE.map((o) => (
+                  <button key={o.v} type="button" role="radio" aria-checked={method === o.v} onClick={() => { setMethod(o.v); setOtpHelp(""); setOtp(""); }}
+                    className={`flex flex-col items-center gap-2 rounded-xl border-2 p-3 text-center transition-colors ${method === o.v ? "border-violet bg-lavande/50" : "border-violet-100 hover:border-violet-300"}`}>
+                    <img src={o.img} alt="" width={o.w} height={160} className="h-11 w-auto rounded-lg" />
+                    <span className={`text-[14px] ${method === o.v ? "font-semibold text-violet" : ""}`}>{o.v}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="mt-4 block text-sm font-semibold">Numéro {method}
+                <div className="mt-1.5 flex items-stretch overflow-hidden rounded-xl border border-violet-200 bg-white focus-within:border-violet focus-within:ring-2 focus-within:ring-violet/20">
+                  <span className="flex items-center bg-lavande px-3 text-[15px] font-semibold text-nuit/70">+237</span>
+                  <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel-national" maxLength={16} required placeholder="6 70 00 00 00"
+                    aria-invalid={!!phone && !phoneOk} aria-describedby="pay-phone-help" className="min-w-0 flex-1 px-3 py-3 text-lg outline-none" />
+                </div>
+              </label>
+              <p id="pay-phone-help" className={`mt-1.5 text-[12px] ${phone && !phoneOk ? "font-medium text-red-700" : "text-nuit/50"}`}>
+                {phone && !phoneOk ? "Saisissez les 9 chiffres de votre numéro, qui commence par 6." : "La demande de paiement arrive sur ce téléphone."}
+              </p>
+              {otpHelp && (
+                <div className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">
+                  <p>{otpHelp}</p>
+                  <label className="mt-2 block font-semibold">Code de paiement reçu de l&apos;opérateur
+                    <input value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={16} className="field mt-1.5" />
+                  </label>
+                  <p className="mt-1 text-[12px] text-nuit/60">Ce n&apos;est pas votre code secret Mobile Money : ne le saisissez jamais ici.</p>
+                </div>
+              )}
+              {!online && <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">Le paiement en ligne sera bientôt disponible. En attendant, payez par transfert puis utilisez « J&apos;ai déjà payé ».</p>}
+              {err && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{err}</p>}
+              <button type="submit" disabled={!online || bad || step === "envoi"} aria-busy={step === "envoi"} className="btn-spark mt-5 w-full !py-3.5 text-base disabled:opacity-50">
+                {step === "envoi" ? "Envoi de la demande…" : <>Payer {fcfa(amount)}</>}
               </button>
-            ))}
+            </fieldset>
+            <p className="mt-2 text-center text-xs text-nuit/50">Paiement sécurisé par SasPay. Vous validez sur votre téléphone avec votre code secret : il n&apos;est jamais demandé ici.</p>
+          </form>
+        ) : (
+          <div className="mt-5 text-center" aria-live="polite">
+            {(step === "attente" || step === "page") && (
+              <>
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-lavande">
+                  <Phone className="h-7 w-7 animate-pulse text-violet" />
+                </div>
+                {step === "attente" ? (
+                  <>
+                    <p className="mt-4 font-display text-lg font-bold">Validez sur votre téléphone</p>
+                    <p className="mt-1 text-[14px] text-nuit/70">
+                      {resumed ? "Une demande de paiement est déjà en cours pour cette facture. " : ""}
+                      Une demande {opName} de <b>{fcfa(amount)}</b> a été envoyée au <b className="whitespace-nowrap">+237 {digits.replace(/(\d)(\d{2})(\d{2})(\d{2})(\d{2})/, "$1 $2 $3 $4 $5")}</b>. Confirmez-la avec votre code secret.
+                    </p>
+                    {tips.length > 0 && <ul className="mx-auto mt-3 max-w-sm list-disc space-y-1 pl-5 text-left text-[13px] text-nuit/70">{tips.map((t) => <li key={t}>{t}</li>)}</ul>}
+                    <p className="mt-2 text-[12px] text-nuit/50">Pas de demande reçue ? Vérifiez que le téléphone est allumé et a du réseau ; sur certains téléphones, composez le menu {opName}.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-4 font-display text-lg font-bold">Terminez le paiement chez {opName}</p>
+                    <p className="mt-1 text-[14px] text-nuit/70">L&apos;opérateur demande de confirmer sur sa page sécurisée. Elle s&apos;ouvre dans une petite fenêtre ; cette page se met à jour toute seule.</p>
+                    <button type="button" className="btn-spark mt-4 w-full !py-3" onClick={() => window.open(pageUrl, "saspay", "popup,width=480,height=760,noopener,noreferrer")}>
+                      Ouvrir la page {opName} <ExternalLink className="h-4 w-4" />
+                    </button>
+                    <a href={pageUrl} rel="noopener noreferrer" className="mt-2 inline-block text-[13px] font-semibold text-violet underline">La fenêtre ne s&apos;ouvre pas ? Continuer dans cet onglet</a>
+                  </>
+                )}
+                <p className="mt-4 flex items-center justify-center gap-2 text-[13px] font-semibold text-violet"><RefreshCw className="h-4 w-4 animate-spin" /> En attente de confirmation…</p>
+                <button type="button" className="btn-ghost mt-4 w-full" onClick={() => setStep("annule")}>Annuler</button>
+              </>
+            )}
+            {step === "ok" && (
+              <>
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100"><Check className="h-8 w-8 text-emerald-700" strokeWidth={3} /></div>
+                <p className="mt-4 font-display text-lg font-bold">Paiement confirmé, merci !</p>
+                <p className="mt-1 text-[14px] text-nuit/70">{fcfa(amount)} reçus. Votre reçu s&apos;ouvre…</p>
+              </>
+            )}
+            {(step === "echec" || step === "expire" || step === "annule") && (
+              <>
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-50"><X className="h-8 w-8 text-red-700" strokeWidth={3} /></div>
+                <p className="mt-4 font-display text-lg font-bold">
+                  {step === "echec" ? "Le paiement n'a pas abouti" : step === "expire" ? "La demande a expiré" : "Paiement annulé"}
+                </p>
+                <p className="mt-1 text-[14px] text-nuit/70">
+                  {step === "echec" && "La demande a été refusée ou a échoué (solde insuffisant, code incorrect ou demande rejetée). Aucun montant n'a été validé."}
+                  {step === "expire" && "Nous n'avons pas reçu de confirmation à temps. Si vous l'avez validée quand même, elle sera prise en compte et votre reçu apparaîtra ici."}
+                  {step === "annule" && "Vous avez arrêté l'attente. Si vous validez quand même la demande sur votre téléphone, le paiement sera pris en compte et votre reçu apparaîtra ici."}
+                </p>
+                <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                  <button type="button" className="btn-spark !py-3" onClick={retry}><RotateCcw className="h-4 w-4" /> Réessayer</button>
+                  <button type="button" className="btn-ghost !py-3" onClick={onClose}>Fermer</button>
+                </div>
+              </>
+            )}
+            {live && <span className="sr-only">Paiement en cours</span>}
           </div>
-          {!online && <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">Le paiement en ligne sera bientôt disponible. En attendant, payez par transfert puis utilisez « J&apos;ai déjà payé ».</p>}
-          {err && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{err}</p>}
-          <button type="button" disabled={!online || bad || going} onClick={payOnline} className="btn-spark mt-5 w-full !py-3.5 text-base disabled:opacity-50">
-            {going ? "Ouverture de la page de paiement…" : <>Payer {fcfa(amount)}</>}
-          </button>
-          <p className="mt-2 text-center text-xs text-nuit/50">Paiement sécurisé par SasPay. Votre reçu apparaît ici dès que le paiement est confirmé.</p>
-        </div>
+        )
       ) : (
         <form className="mt-4" onSubmit={(e) => {
           e.preventDefault();
