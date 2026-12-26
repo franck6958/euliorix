@@ -18,8 +18,13 @@ export const site = {
   city: "Cameroun",
   hours: "Réponse sous 24 h ouvrées, du lundi au samedi",
   whatsappMessage: "Bonjour Euliorix, j'ai un projet dont j'aimerais vous parler.",
-  // À COMPLÉTER : liens des réseaux sociaux
-  socials: [] as { label: string; href: string }[],
+  // Profils officiels : affichés dans le pied de page et repris dans « sameAs » (données structurées).
+  socials: [
+    { label: "Facebook", href: "https://www.facebook.com/euliorix/" },
+    { label: "Instagram", href: "https://www.instagram.com/euliorix/" },
+    { label: "TikTok", href: "https://www.tiktok.com/@euliorix" },
+    { label: "YouTube", href: "https://www.youtube.com/@Euliorix" },
+  ] as { label: string; href: string }[],
 };
 
 export const whatsappUrl = (msg = site.whatsappMessage) =>

@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
   // Adresses anglaises courantes, cherchées par les robots et les assistants IA.
   async redirects() {
     return [
+      { source: "/about", destination: "/a-propos", permanent: true },
       { source: "/legal", destination: "/mentions-legales", permanent: true },
       { source: "/privacy", destination: "/confidentialite", permanent: true },
     ];

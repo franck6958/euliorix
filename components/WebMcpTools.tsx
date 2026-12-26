@@ -6,7 +6,7 @@ import { AGENT_TOOLS, EMPTY_INPUT_SCHEMA, markdownUrl } from "@/lib/agent-tools"
 
 type ToolResult = { content: { type: "text"; text: string }[] };
 type ToolDef = { name: string; description: string; inputSchema: object; execute: (input: Record<string, unknown>) => Promise<ToolResult>; annotations?: object };
-type ModelContext = { registerTool?: (tool: ToolDef) => unknown; unregisterTool?: (name: string) => void };
+type ModelContext = { registerTool?: (tool: ToolDef, options?: { signal?: AbortSignal }) => unknown };
 
 const text = (t: string): ToolResult => ({ content: [{ type: "text", text: t }] });
 
@@ -43,25 +43,22 @@ const TOOLS: ToolDef[] = [
 
 export function WebMcpTools() {
   useEffect(() => {
-    const mc = (navigator as Navigator & { modelContext?: ModelContext }).modelContext;
+    // Chrome expose l'API sur « document » ; les premières versions l'exposaient sur « navigator ».
+    const mc =
+      (document as Document & { modelContext?: ModelContext }).modelContext ??
+      (navigator as Navigator & { modelContext?: ModelContext }).modelContext;
     if (!mc?.registerTool) return;
-    const handles: unknown[] = [];
+    // Annuler le signal retire les outils (il n'existe plus de unregisterTool).
+    const controller = new AbortController();
     for (const tool of TOOLS) {
       try {
-        handles.push(mc.registerTool(tool));
+        // registerTool renvoie une promesse : un refus ne doit pas provoquer d'erreur sur la page.
+        Promise.resolve(mc.registerTool(tool, { signal: controller.signal })).catch(() => {});
       } catch {
-        // Outil déjà enregistré (rechargement à chaud) : on l'ignore.
+        // Outil déjà enregistré ou refusé par le navigateur : on l'ignore.
       }
     }
-    return () => {
-      for (const [i, tool] of TOOLS.entries()) {
-        try {
-          const h = handles[i] as { unregister?: () => void } | undefined;
-          if (h && typeof h.unregister === "function") h.unregister();
-          else mc.unregisterTool?.(tool.name);
-        } catch {}
-      }
-    };
+    return () => controller.abort();
   }, []);
   return null;
 }
