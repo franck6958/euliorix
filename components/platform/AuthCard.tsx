@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Mail, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, FileSignature, KeyRound, LineChart, Loader2, Lock, Mail, MessageCircle, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 import { nice, post } from "./api";
 
@@ -62,6 +62,13 @@ function OtpInput({ value, onChange, disabled }: { value: string; onChange: (v: 
 }
 
 type Pending = { target: string; meta?: Record<string, string> };
+
+const BENEFITS = [
+  { icon: LineChart, title: "Avancement en direct", text: "Chaque étape s'affiche dès qu'elle commence." },
+  { icon: CheckCircle2, title: "Maquettes à valider", text: "Validez ou commentez en un clic." },
+  { icon: FileSignature, title: "Devis et factures", text: "Signez en ligne, payez par Mobile Money." },
+  { icon: MessageCircle, title: "L'équipe à l'écoute", text: "Écrivez-nous, réponse ici et sur WhatsApp." },
+];
 
 export function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -127,46 +134,64 @@ export function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
 
   const reset = () => { setPending(null); setCode(""); setError(null); };
 
+  const login = mode === "login";
+  const switchMode = (m: "login" | "signup") => { setMode(m); setError(null); };
+
   return (
-    <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-14">
-      <div className="verre verre-menu-plat min-w-0">
-        <p className="tag !text-spark">Espace client</p>
-        <h2 className="mt-3 text-3xl font-bold sm:text-4xl">Accédez à votre espace</h2>
-        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/80">
+    <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)] lg:gap-20">
+      {/* Présentation */}
+      <div className="verre-menu-plat min-w-0 text-white">
+        <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-[11.5px] font-bold uppercase tracking-[.16em] text-spark ring-1 ring-white/15">
+          <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2.5} /> Espace client sécurisé
+        </p>
+        <h2 className="mt-5 font-display text-[2.4rem] font-bold leading-[1.05] tracking-tight text-white sm:text-5xl">
+          Accédez à votre <span className="text-spark">espace</span>
+        </h2>
+        <p className="mt-4 max-w-md text-[16px] leading-relaxed text-white/75">
           Pas de mot de passe à retenir : connectez-vous avec votre compte Google, ou recevez un code de confirmation par e-mail.
         </p>
-        <ul className="mt-6 hidden gap-2.5 text-[14px] text-white/90 sm:grid">
-          {["Suivez l'avancement de votre projet", "Validez ou commentez les maquettes", "Signez vos devis, retrouvez vos factures", "Écrivez à l'équipe"].map((x) => (
-            <li key={x} className="es-pop flex items-center gap-3 rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-violet-100"><Check className="h-4 w-4 shrink-0 text-spark" strokeWidth={3} />{x}</li>
+        <ul className="mt-8 hidden gap-3 sm:grid sm:grid-cols-2">
+          {BENEFITS.map((b) => (
+            <li key={b.title} className="es-pop rounded-2xl bg-white/[.06] p-4 ring-1 ring-white/10 transition-colors hover:bg-white/[.1]">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-spark/15 text-spark ring-1 ring-spark/30"><b.icon className="h-[18px] w-[18px]" /></span>
+              <p className="mt-3 font-display text-[15px] font-semibold text-white">{b.title}</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-white/60">{b.text}</p>
+            </li>
           ))}
         </ul>
+        <div className="mt-6 hidden flex-wrap gap-x-6 gap-y-2 text-[13px] text-white/60 sm:flex">
+          <span className="inline-flex items-center gap-1.5"><KeyRound className="h-4 w-4 text-white/45" /> Sans mot de passe</span>
+          <span className="inline-flex items-center gap-1.5"><Lock className="h-4 w-4 text-white/45" /> Connexion chiffrée</span>
+          <span className="inline-flex items-center gap-1.5"><Smartphone className="h-4 w-4 text-white/45" /> Orange Money et MTN MoMo</span>
+        </div>
       </div>
 
-      <div className="verre verre-panneau verre-connexion min-w-0 px-4 py-6 sm:p-10">
+      {/* Carte de connexion */}
+      <div className="verre verre-panneau verre-connexion min-w-0 px-5 py-7 sm:px-10 sm:py-10">
         {pending ? (
           <div className="es-pop">
-            <button onClick={reset} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-violet hover:underline"><ArrowLeft className="h-4 w-4" /> Changer d&apos;adresse</button>
+            <button onClick={reset} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-white/70 transition-colors hover:text-white"><ArrowLeft className="h-4 w-4" /> Changer d&apos;adresse</button>
             <span className="verre-icone flex h-14 w-14 items-center justify-center rounded-2xl"><Mail className="h-7 w-7" /></span>
-            <h3 className="mt-4 font-display text-xl font-bold">Entrez le code reçu par e-mail</h3>
-            <p className="mt-2 text-[15px] text-nuit/70">
-              Nous venons d&apos;envoyer un code à 6 chiffres à <b className="break-all text-nuit">{pending.target}</b>.
-              <span className="mt-1 block text-[13px] text-nuit/55">Pensez à regarder dans les courriers indésirables.</span>
+            <h3 className="mt-5 font-display text-2xl font-bold">Vérifiez vos e-mails</h3>
+            <p className="mt-2 text-[15px] leading-relaxed text-white/70">
+              Nous avons envoyé un code à 6 chiffres à <b className="break-all text-white">{pending.target}</b>.
+              <span className="mt-1 block text-[13px] text-white/50">Valable 10 minutes. Pensez à regarder dans les courriers indésirables.</span>
             </p>
-            <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); verify(code); }}>
+            <form className="mt-7 space-y-4" onSubmit={(e) => { e.preventDefault(); verify(code); }}>
               <OtpInput value={code} disabled={busy === "verify"} onChange={(v) => { setCode(v); setError(null); if (v.length === 6) verify(v); }} />
-              {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-              <button disabled={busy !== null || code.length !== 6} className="btn-violet w-full disabled:opacity-60">
-                {busy === "verify" ? "Vérification…" : "Confirmer et entrer"} <ArrowRight className="h-4 w-4" />
+              {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>}
+              <button disabled={busy !== null || code.length !== 6} className="btn-spark w-full !py-3.5 disabled:translate-y-0 disabled:opacity-60 disabled:shadow-none">
+                {busy === "verify" ? <><Loader2 className="h-4 w-4 animate-spin" /> Vérification…</> : <>Confirmer et entrer <ArrowRight className="h-4 w-4" /></>}
               </button>
             </form>
             {/* Vérification discrète pour « Renvoyer le code » : ne s'affiche que si Cloudflare a un doute */}
             <Turnstile ref={turnstile} theme="dark" appearance="interaction-only" onToken={setCaptcha} className="mt-4" />
-            <p className="mt-4 text-center text-[13px] text-nuit/60">
+            <p className="mt-5 border-t border-white/10 pt-5 text-center text-[13.5px] text-white/60">
               Pas reçu ?{" "}
               {wait > 0 ? (
-                <span>Nouveau code possible dans <b className="font-display text-violet">{wait} s</b></span>
+                <span>Nouveau code possible dans <b className="font-display tabular-nums text-white">{wait} s</b></span>
               ) : (
-                <button onClick={() => sendCode(pending)} disabled={busy !== null} className="inline-flex items-center gap-1 font-semibold text-violet hover:underline">
+                <button onClick={() => sendCode(pending)} disabled={busy !== null} className="inline-flex items-center gap-1 font-semibold text-spark hover:underline">
                   <RefreshCw className="h-3.5 w-3.5" /> Renvoyer le code
                 </button>
               )}
@@ -174,9 +199,13 @@ export function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
           </div>
         ) : (
           <>
-            <div role="tablist" className="mb-6 inline-flex rounded-full bg-lavande p-1">
+            <h3 className="font-display text-2xl font-bold">{login ? "Bon retour parmi nous" : "Créez votre espace"}</h3>
+            <p className="mt-1.5 text-[14.5px] text-white/60">{login ? "Connectez-vous pour suivre votre projet." : "Une minute suffit, sans mot de passe."}</p>
+
+            <div role="tablist" aria-label="Se connecter ou créer un espace" className="relative mt-6 grid grid-cols-2 rounded-xl bg-black/25 p-1 ring-1 ring-white/10">
+              <span aria-hidden className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white/[.14] shadow-sm ring-1 ring-white/15 transition-transform duration-300 ease-out ${login ? "" : "translate-x-full"}`} />
               {(["login", "signup"] as const).map((m) => (
-                <button key={m} role="tab" aria-selected={mode === m} onClick={() => { setMode(m); setError(null); }} className={`rounded-full px-4 py-2 font-display text-sm font-semibold transition-colors ${mode === m ? "bg-violet text-white" : "text-violet"}`}>
+                <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => switchMode(m)} className={`relative rounded-lg py-2.5 font-display text-[14px] font-semibold transition-colors ${mode === m ? "text-white" : "text-white/55 hover:text-white"}`}>
                   {m === "login" ? "Se connecter" : "Créer mon espace"}
                 </button>
               ))}
@@ -186,37 +215,55 @@ export function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
               type="button"
               onClick={google}
               disabled={busy !== null}
-              className="flex w-full items-center justify-center gap-3 rounded-xl border-2 border-violet-100 bg-white px-6 py-3 font-display text-[15px] font-semibold text-nuit transition-all hover:-translate-y-0.5 hover:border-violet hover:bg-lavande/60 disabled:opacity-60"
+              className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-[#fff] px-6 py-3.5 font-display text-[15px] font-semibold text-[#1f1f1f] shadow-[0_10px_30px_-14px_rgba(0,0,0,.7)] transition-all hover:-translate-y-0.5 hover:bg-[#f4f0f6] disabled:translate-y-0 disabled:opacity-60"
             >
-              <GoogleIcon className="h-5 w-5" />
-              {busy === "google" ? "Ouverture de Google…" : mode === "login" ? "Continuer avec Google" : "Créer mon espace avec Google"}
+              {busy === "google" ? <Loader2 className="h-5 w-5 animate-spin" /> : <GoogleIcon className="h-5 w-5" />}
+              {busy === "google" ? "Ouverture de Google…" : login ? "Continuer avec Google" : "Créer mon espace avec Google"}
             </button>
 
-            <div className="my-6 flex items-center gap-4 text-[12px] font-semibold uppercase tracking-wider text-nuit/40">
-              <span className="h-px flex-1 bg-violet-100" />ou par e-mail<span className="h-px flex-1 bg-violet-100" />
+            <div className="my-6 flex items-center gap-4 text-[11.5px] font-bold uppercase tracking-[.14em] text-white/40">
+              <span className="h-px flex-1 bg-white/10" />ou par e-mail<span className="h-px flex-1 bg-white/10" />
             </div>
 
-            <form onSubmit={submit} className="space-y-3.5">
-              {mode === "signup" && (
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <label className="block text-sm font-semibold">Nom complet *<input name="name" required maxLength={100} autoComplete="name" className="field mt-1.5" /></label>
-                  <label className="block text-sm font-semibold">Entreprise ou projet<input name="company" maxLength={100} autoComplete="organization" className="field mt-1.5" /></label>
+            <form onSubmit={submit} className="space-y-4">
+              {!login && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-[13px] font-semibold text-white/85">Nom complet *<input name="name" required maxLength={100} autoComplete="name" className="field mt-1.5" /></label>
+                  <label className="block text-[13px] font-semibold text-white/85">Entreprise ou projet<input name="company" maxLength={100} autoComplete="organization" className="field mt-1.5" /></label>
                 </div>
               )}
 
-              <label className="block text-sm font-semibold">Adresse e-mail *<input name="email" type="email" required autoComplete="email" placeholder="vous@exemple.com" className="field mt-1.5" /></label>
-              {mode === "signup" && <label className="block text-sm font-semibold">Téléphone (WhatsApp)<input name="phone" maxLength={30} inputMode="tel" autoComplete="tel" placeholder="6 90 98 42 89" className="field mt-1.5" /></label>}
+              <label className="block text-[13px] font-semibold text-white/85">
+                Adresse e-mail{login ? "" : " *"}
+                <span className="relative mt-1.5 block">
+                  <Mail aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-white/40" />
+                  <input name="email" type="email" required autoComplete="email" placeholder="vous@exemple.com" className="field !pl-11" />
+                </span>
+              </label>
+              {!login && <label className="block text-[13px] font-semibold text-white/85">Téléphone (WhatsApp)<input name="phone" maxLength={30} inputMode="tel" autoComplete="tel" placeholder="6 90 98 42 89" className="field mt-1.5" /></label>}
 
-              {mode === "signup" && (
-                <label className="flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte que mes informations servent à suivre mon projet. <a href="/confidentialite" className="font-semibold text-violet underline">Confidentialité</a></label>
+              {!login && (
+                <label className="flex gap-2.5 text-[13px] leading-snug text-white/65"><input type="checkbox" required className="mt-0.5 accent-spark" /> <span>J&apos;accepte que mes informations servent à suivre mon projet. <a href="/confidentialite" className="font-semibold text-white underline underline-offset-2">Confidentialité</a></span></label>
               )}
               <Turnstile ref={turnstile} theme="dark" onToken={(t) => { setCaptcha(t); if (t) setError(null); }} />
-              {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+              {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>}
 
-              <button disabled={busy !== null || !captcha} className="btn-violet w-full disabled:opacity-60">
-                {busy === "send" ? "Envoi…" : "Recevoir mon code par e-mail"} <ArrowRight className="h-4 w-4" />
+              <button disabled={busy !== null || !captcha} className="btn-spark w-full !py-3.5 disabled:translate-y-0 disabled:opacity-70 disabled:shadow-none">
+                {busy === "send" ? <><Loader2 className="h-4 w-4 animate-spin" /> Envoi du code…</>
+                  : !captcha ? <><Loader2 className="h-4 w-4 animate-spin" /> Vérification de sécurité…</>
+                  : <>Recevoir mon code par e-mail <ArrowRight className="h-4 w-4" /></>}
               </button>
+              <p className="flex items-start gap-2 text-[12.5px] leading-snug text-white/50">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Un code à usage unique, valable 10 minutes, vous est envoyé par e-mail. Aucun mot de passe n&apos;est enregistré.
+              </p>
             </form>
+
+            <p className="mt-6 border-t border-white/10 pt-5 text-center text-[13.5px] text-white/60">
+              {login ? "Pas encore d'espace ?" : "Déjà un espace ?"}{" "}
+              <button type="button" onClick={() => switchMode(login ? "signup" : "login")} className="font-semibold text-spark hover:underline">
+                {login ? "Créer mon espace" : "Se connecter"}
+              </button>
+            </p>
           </>
         )}
       </div>
