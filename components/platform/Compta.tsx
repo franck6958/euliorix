@@ -1,6 +1,7 @@
 "use client";
 // Comptabilité de l'espace équipe : argent qui entre, argent qui sort, trésorerie, bilan et export.
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDownLeft, ArrowUpRight, Download, Pencil, Plus, Repeat, Search, Trash2, X } from "lucide-react";
 import { ACCOUNTS, EXPENSE_CATS, INCOME_CATS, accountOf, type LedgerKind } from "@/lib/compta";
 import { fcfa } from "@/lib/platform";
@@ -27,7 +28,7 @@ const PERIODS: { v: Period; label: string }[] = [
 ];
 
 // Couleurs validées (daltonisme, écart de teinte) : entrées en violet, sorties en orange.
-const IN = "#7d2e8e";
+const IN = "var(--serie-in, #7d2e8e)";
 const OUT = "#f08c00";
 
 const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -400,7 +401,8 @@ export function ComptaView({
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
+  // Affichée hors du tableau de bord : elle garde ainsi son fond clair.
+  return createPortal(
     <div className="es-fade fixed inset-0 z-[60] grid place-items-center bg-nuit/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={title} className="es-pop max-h-[90vh] w-full max-w-lg overflow-auto rounded-3xl bg-white shadow-2xl">
         <div className="flex items-center justify-between gap-4 px-6 pt-5">
@@ -409,7 +411,8 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
         </div>
         <div className="px-6 pb-6 pt-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

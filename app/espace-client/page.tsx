@@ -6,7 +6,7 @@ import { PageHero } from "@/components/PageHero";
 import { SectionHeading } from "@/components/SectionHeading";
 import { CtaBanner } from "@/components/CtaBanner";
 import { Stage } from "@/components/AboutMotion";
-import { HorsConnexion } from "@/components/platform/HorsConnexion";
+import { CadreEspace, HorsConnexion } from "@/components/platform/HorsConnexion";
 import { LazyDemo } from "@/components/platform/LazyDemo";
 import { Portal } from "@/components/platform/Portal";
 
@@ -29,17 +29,15 @@ export default function EspaceClientPage() {
   return (
     <>
       <JsonLd data={[webPage("WebPage", "Espace client", "/espace-client", metadata.description as string), breadcrumb("Espace client", "/espace-client")]} />
+      <HorsConnexion sinon={<h1 className="sr-only">Mon espace</h1>}>
       <PageHero
         tag="Espace client"
         title="Votre projet, sous vos yeux"
         intro="Pendant tout le projet, vous avez un espace à vous. Vous voyez où nous en sommes, vous donnez votre avis sur les maquettes et vous retrouvez vos devis et factures. Plus besoin de nous relancer pour avoir des nouvelles."
       />
+      </HorsConnexion>
 
-      <section id="mon-espace" className="scroll-mt-24 px-5 pt-14 sm:px-8 sm:pt-20">
-        <div className="mx-auto max-w-[1440px]">
-          <Portal />
-        </div>
-      </section>
+      <CadreEspace><Portal /></CadreEspace>
 
       <HorsConnexion>
       <section className="px-5 py-14 sm:px-8 sm:py-20">

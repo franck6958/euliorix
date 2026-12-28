@@ -10,6 +10,7 @@ import { fdate, initials } from "@/lib/demo";
 import { Configurator } from "./Configurator";
 import { ComptaView, type LedgerRow } from "./Compta";
 import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
+import { Widgets, type WidgetsData } from "./Verre";
 import { SecurityView } from "./Security";
 import { AudienceView } from "./Audience";
 import { act, nice, post, signOut } from "./api";
@@ -118,47 +119,17 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   }, [data]);
   // Hauteur animée du contenu : le cadre garde la taille du menu et ne grandit que si la rubrique est plus grande.
   const [bodyH, setBodyH] = useState<number | null>(null);
-  // Même principe en largeur : largeur de base, élargie seulement si un tableau ne tient pas.
-  const [panelW, setPanelW] = useState<number | null>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const bodyEl = useRef<HTMLDivElement | null>(null);
-  const fitWidth = useCallback(() => {
-    const panel = panelRef.current;
-    const body = bodyEl.current;
-    if (!panel || !body) return;
-    if (window.innerWidth < 1024) return setPanelW(null); // sur mobile, toute la largeur
-    const avail = panel.parentElement?.clientWidth ?? panel.offsetWidth;
-    const base = Math.min(PANEL_BASE, avail);
-    let delta = -Infinity;
-    body.querySelectorAll("table").forEach((t) => {
-      const box = t.parentElement;
-      if (!box) return;
-      const prev = t.style.width;
-      t.style.width = "min-content"; // largeur minimale dont le tableau a besoin
-      const need = t.offsetWidth;
-      t.style.width = prev;
-      delta = Math.max(delta, need - box.clientWidth);
-    });
-    const target = delta === -Infinity ? base : Math.round(panel.offsetWidth + delta);
-    setPanelW(Math.max(base, Math.min(avail, target)));
-  }, []);
   const bodyObs = useRef<ResizeObserver | null>(null);
   const bodyRef = useCallback((el: HTMLDivElement | null) => {
     bodyObs.current?.disconnect();
     bodyObs.current = null;
-    bodyEl.current = el;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
       setBodyH(el.offsetHeight);
-      fitWidth();
     });
     ro.observe(el);
     bodyObs.current = ro;
-  }, [fitWidth]);
-  useEffect(() => {
-    window.addEventListener("resize", fitWidth);
-    return () => window.removeEventListener("resize", fitWidth);
-  }, [fitWidth]);
+  }, []);
   const [stageFilter, setStageFilter] = useState<number | null>(null);
   const [quoteFilter, setQuoteFilter] = useState<Quote["status"] | "tous">("tous");
   const [busy, setBusy] = useState(false);
@@ -363,6 +334,25 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
         {events.length > 0 && <Card className="mt-5"><CardHead title="Ce qui s'est passé récemment" /><Timeline events={events} /></Card>}
       </>
     );
+  }
+
+  /** Colonne de droite : tendance des paiements, prochaine échéance, puis demandes du site (équipe) ou avancement (client). */
+  function widgets(): WidgetsData {
+    const items = data!.invoices.flatMap((i) => i.payments.filter((p) => p.status === "verifie").map((p) => ({ d: p.verified_at || p.created_at, n: p.amount })));
+    const i = data!.invoices.filter((x) => x.status !== "payee").sort((a, b) => a.due.localeCompare(b.due))[0];
+    const p = data!.projects[0];
+    return {
+      fmt: fcfa,
+      money: { title: isTeam ? "Argent reçu par mois" : "Vos paiements", items },
+      next: {
+        title: isTeam ? "Prochain paiement attendu" : "Prochaine échéance",
+        value: i ? fcfa(leftOf(i)) : "Aucun",
+        sub: i ? `${isTeam ? `${label(i.client_id)} · ` : ""}${i.due < T ? "en retard depuis" : "avant"} le ${fdate(i.due)}` : "Tout est payé",
+        action: i ? (isTeam ? { label: "Voir les factures", run: () => go("factures") } : { label: "Payer cette facture", run: () => setModal({ k: "howpay", id: i.id }) }) : undefined,
+      },
+      leads: isTeam ? data!.leads.filter((l) => !l.deleted_at).map((l) => ({ d: l.created_at, n: 1 })) : undefined,
+      project: p ? { name: p.name, pct: Math.round((p.stage / (STAGES.length - 1)) * 100) } : null,
+    };
   }
 
   function teamDash() {
@@ -1233,9 +1223,10 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   }
 
   /* ----- Contenu ----- */
+  const hello = `${new Date().getHours() < 18 ? "Bonjour" : "Bonsoir"}${me.full_name ? ` ${me.full_name.split(" ")[0]}` : ""}`;
   const titles: Record<string, string> = isTeam
-    ? { dash: "Tableau de bord", audience: "Audience du site", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA", securite: "Sécurité" }
-    : { dash: me.full_name ? `Bonjour ${me.full_name.split(" ")[0]}` : "Bonjour", projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
+    ? { dash: hello, audience: "Audience du site", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA", securite: "Sécurité" }
+    : { dash: hello, projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
 
   let content: React.ReactNode;
   if (section === "projet") content = projectDetail(param);
@@ -1543,8 +1534,8 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
 
   return (
     <div>
-      <div ref={panelRef} style={{ maxWidth: panelW ?? undefined }} className="es-grow-w cut cut-lg mx-auto overflow-hidden rounded-3xl bg-lavande/50 ring-1 ring-violet-100 lg:grid lg:grid-cols-[230px_1fr]">
-        <aside className="bg-nuit p-3 text-white/80 lg:flex lg:flex-col lg:p-4">
+      <div className={`grid gap-3 lg:grid-cols-[230px_minmax(0,1fr)] ${section === "dash" ? "xl:grid-cols-[230px_minmax(0,1fr)_250px]" : ""} 2xl:grid-cols-[230px_minmax(0,1fr)_270px]`}>
+        <aside className="verre-panneau verre-menu min-w-0 self-start p-3 text-white/80 lg:flex lg:flex-col lg:p-4">
           <div className="mb-4 flex items-center justify-center rounded-xl bg-white px-4 py-3">
             <img src="/logo-euliorix-site.png" alt="Euliorix" width={1729} height={418} className="h-8 w-auto" />
           </div>
@@ -1588,7 +1579,8 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
             <button onClick={signOut} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-spark hover:text-nuit"><LogOut className="h-3.5 w-3.5" /> Se déconnecter</button>
           </div>
         </aside>
-        <div style={{ height: bodyH ?? "auto" }} className="es-grow min-w-0 self-start overflow-hidden">
+        <div className="verre verre-panneau verre-centre min-w-0">
+        <div style={{ height: bodyH ?? "auto" }} className="es-grow min-w-0 overflow-hidden">
         <div ref={bodyRef} className="@container min-w-0 p-4 sm:p-7">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             {section === "projet" && (
@@ -1602,6 +1594,10 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
           <div key={view} className="es-view">{content}</div>
         </div>
         </div>
+        </div>
+        <aside aria-label="En un coup d'œil" className={`verre-cote gap-3 sm:grid-cols-3 lg:col-start-2 xl:flex-col xl:self-start 2xl:col-start-3 2xl:row-start-1 2xl:flex ${section === "dash" ? "grid xl:col-start-3 xl:row-start-1 xl:flex" : "hidden"}`}>
+          <Widgets {...widgets()} />
+        </aside>
       </div>
       {modal && modalLayer(modal)}
       {toastMsg && <div role="status" className="es-toast fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-xl bg-nuit px-5 py-3 text-sm text-white shadow-2xl">{toastMsg}</div>}
@@ -2087,8 +2083,6 @@ function EasyText({ name, label, help, placeholder, ideas = [] }: { name: string
   );
 }
 
-/** Largeur de base du cadre de l'espace sur ordinateur (comme le reste du site). */
-const PANEL_BASE = 1152;
 
 /** Où en est un devis : demande, envoyé, signé (ou refusé). */
 function QuoteSteps({ status, team }: { status: Quote["status"]; team: boolean }) {

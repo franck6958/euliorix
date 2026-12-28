@@ -653,3 +653,85 @@
 .lien-barre { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 100; background: linear-gradient(90deg, transparent, #ff9d00, transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: lien-barre 1s linear infinite; }
 @keyframes lien-barre { from { background-position: -100% 0; } to { background-position: 200% 0; } }
 @media (prefers-reduced-motion: reduce) { .lien-barre { animation: none; background: #ff9d00; } }
+
+/* ===== Espace connecté : style « verre » aux couleurs de la charte ===== */
+/* Pas de « isolation » ici : les fenêtres doivent passer devant l'en-tête du site. */
+.es-scene { position: relative; overflow: hidden; min-height: 100vh; background: linear-gradient(125deg, #2b0f35 0%, #5f1d6d 48%, #3e1248 100%); }
+.es-decor { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.es-decor::after { content: ""; position: absolute; inset: 0; background: url("/motif.svg") center / 260px; opacity: .1; }
+.es-decor i { position: absolute; border-radius: 9999px; filter: blur(70px); }
+.es-decor i:nth-child(1) { width: 46vw; height: 46vw; left: -12vw; top: -6vw; background: #a13fb8; opacity: .6; animation: es-derive 26s ease-in-out infinite alternate; }
+.es-decor i:nth-child(2) { width: 34vw; height: 34vw; right: -6vw; top: 12vw; background: var(--color-spark); opacity: .5; animation: es-derive 32s ease-in-out -9s infinite alternate-reverse; }
+.es-decor i:nth-child(3) { width: 40vw; height: 30vw; left: 30vw; bottom: -14vw; background: #d9702a; opacity: .4; animation: es-derive 38s ease-in-out -16s infinite alternate; }
+@keyframes es-derive { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(7vw, 5vw, 0) scale(1.18); } }
+
+/* Panneaux : verre fumé. Le flou est porté par ::before pour ne pas emprisonner les fenêtres « fixed ». */
+.verre-panneau { position: relative; isolation: isolate; border-radius: 1.75rem; }
+.verre-panneau::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(160deg, rgba(38,16,46,.8), rgba(26,11,31,.72)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.22), 0 30px 60px -30px rgba(10,2,14,.75); }
+.verre-carte { background: linear-gradient(160deg, rgba(38,16,46,.78), rgba(26,11,31,.7)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.22), 0 24px 50px -28px rgba(10,2,14,.75); transition: translate .35s cubic-bezier(.2,.8,.2,1); }
+.verre-carte:hover { translate: 0 -5px; }
+.verre-vif { background: linear-gradient(155deg, #9a3fb0, #6a2279); }
+@media (min-width: 1024px) {
+  .verre-panneau::before { backdrop-filter: blur(22px) saturate(1.3); background: linear-gradient(160deg, rgba(38,16,46,.7), rgba(26,11,31,.6)); }
+  .verre-carte:not(.verre-vif) { backdrop-filter: blur(22px) saturate(1.3); }
+}
+.verre-menu { animation: verre-gauche .8s cubic-bezier(.2,.8,.2,1) both; }
+.verre-centre { animation: verre-net .7s cubic-bezier(.2,.8,.2,1) .08s both; }
+.verre-cote > * { animation: verre-droite .8s cubic-bezier(.2,.8,.2,1) both; }
+.verre-cote > :nth-child(2) { animation-delay: .12s; }
+.verre-cote > :nth-child(3) { animation-delay: .24s; }
+@keyframes verre-net { from { opacity: 0; filter: blur(18px); } to { opacity: 1; filter: none; } }
+@keyframes verre-gauche { from { opacity: 0; translate: -40px 0; } to { opacity: 1; translate: none; } }
+@keyframes verre-droite { from { opacity: 0; translate: 40px 0; } to { opacity: 1; translate: none; } }
+/* Panneaux latéraux légèrement tournés vers le centre ; ils se remettent à plat dès qu'on s'en sert. */
+@media (min-width: 1280px) {
+  .verre-menu { transform: perspective(1300px) rotateY(7deg); transform-origin: right center; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+  .verre-cote { transform: perspective(1300px) rotateY(-7deg); transform-origin: left center; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+  .verre-menu:hover, .verre-menu:focus-within, .verre-cote:hover, .verre-cote:focus-within { transform: perspective(1300px) rotateY(0); }
+}
+/* Changement de rubrique : du flou au net, puis les cartes l'une après l'autre */
+.verre .es-view { animation: verre-vue .6s cubic-bezier(.2,.8,.2,1) both; }
+.verre .es-pop { animation: verre-vue .6s cubic-bezier(.2,.8,.2,1) both; }
+.verre .es-pop:nth-child(2) { animation-delay: .07s; }
+.verre .es-pop:nth-child(3) { animation-delay: .14s; }
+.verre .es-pop:nth-child(4) { animation-delay: .21s; }
+.verre .es-pop:nth-child(n+5) { animation-delay: .28s; }
+@keyframes verre-vue { from { opacity: 0; filter: blur(12px); transform: translateY(12px); } to { opacity: 1; filter: none; transform: none; } }
+.verre-kpi { transition: translate .3s cubic-bezier(.2,.8,.2,1); }
+.verre .verre-kpi:hover { translate: 0 -5px; }
+.verre-trait { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; animation: verre-trait 1.4s ease-out .5s both; }
+.verre-aire { fill: rgba(255,157,0,.2); animation: es-fade .8s ease-out 1.3s both; }
+.verre-point { fill: var(--color-spark); stroke: #fff; stroke-width: 1.5; animation: es-fade .3s ease-out 1.7s both; }
+.verre-anneau { fill: none; stroke: var(--color-spark); stroke-width: 9; animation: verre-anneau 1.2s cubic-bezier(.2,.8,.2,1) .4s both; }
+@keyframes verre-trait { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes verre-anneau { from { stroke-dasharray: 0 100; } }
+
+/* Mêmes composants, couleurs inversées pour rester lisibles sur le verre sombre */
+.verre {
+  --color-nuit: #fff; --color-lavande: rgba(255,255,255,.1);
+  --color-violet: #e2c2ea; --color-violet-900: #f0dcf4; --color-violet-500: #cfa3da; --color-violet-300: rgba(255,255,255,.34); --color-violet-100: rgba(255,255,255,.16);
+  --color-emerald-50: rgba(70,220,155,.15); --color-emerald-100: rgba(70,220,155,.2); --color-emerald-200: rgba(70,220,155,.35); --color-emerald-700: #8be6bf;
+  --color-red-50: rgba(255,95,95,.16); --color-red-200: rgba(255,130,130,.4); --color-red-700: #ffb0b0; --color-red-800: #ffb0b0;
+  --serie-in: #cd8fdb;
+  color: #fff; color-scheme: dark;
+}
+.verre :is(h2, h3, h4) { color: #fff; }
+.verre .bg-white, .verre .bg-white\/60, .verre .bg-white\/70 { background-color: rgba(255,255,255,.075); }
+.verre :is(button, a, label).bg-white:hover { background-color: rgba(255,255,255,.18); }
+.verre .bg-nuit { background-color: #14071a; }
+.verre .bg-violet, .verre .btn-violet { background-color: #8a35a0; color: #fff; }
+.verre .btn-violet:hover { background-color: #9c43b3; }
+.verre .bg-spark, .verre .btn-spark { --color-nuit: #1a0b1f; color: #1a0b1f; }
+.verre .btn-ghost { border-color: rgba(255,255,255,.28); color: #fff; }
+.verre .btn-ghost:hover { border-color: #fff; background-color: rgba(255,255,255,.12); }
+.verre .bg-red-600:hover { background-color: #b91c1c; }
+.verre .text-red-600 { color: #ffb0b0; }
+.verre .text-emerald-600 { color: #8be6bf; }
+.verre .text-\[\#8a5300\], .verre .text-\[\#c77700\] { color: #ffc773; }
+.verre .text-\[\#128C7E\] { color: #7fe6d6; }
+.verre .field { background-color: rgba(12,3,16,.4); }
+.verre option { background-color: #2a1033; color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau { animation: none !important; }
+  .verre-carte, .verre-kpi, .verre-menu, .verre-cote { transition: none; }
+}

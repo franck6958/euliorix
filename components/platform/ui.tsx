@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { STAGES } from "@/lib/platform";
 import { fdate } from "@/lib/demo";
+import { Compte } from "./Verre";
 
 export const SM = "!px-3.5 !py-2 !text-[13px] !rounded-lg";
 
@@ -31,9 +32,9 @@ export const CardHead = ({ title, right }: { title: React.ReactNode; right?: Rea
 );
 export function Kpi({ label, value, sub, accent }: { label: string; value: React.ReactNode; sub?: React.ReactNode; accent?: boolean }) {
   return (
-    <div className={`es-pop rounded-2xl p-5 ${accent ? "bg-violet text-white" : "bg-white ring-1 ring-violet-100"}`}>
+    <div className={`es-pop verre-kpi rounded-2xl p-5 ${accent ? "bg-violet text-white" : "bg-white ring-1 ring-violet-100"}`}>
       <p className={`font-display text-[11px] font-bold uppercase tracking-wider ${accent ? "text-white/70" : "text-nuit/50"}`}>{label}</p>
-      <p className={`mt-1.5 font-display text-2xl font-extrabold ${accent ? "text-white" : "text-nuit"}`}>{value}</p>
+      <p className={`mt-1.5 font-display text-2xl font-extrabold ${accent ? "text-white" : "text-nuit"}`}>{typeof value === "string" || typeof value === "number" ? <Compte text={String(value)} /> : value}</p>
       {sub && <p className={`mt-0.5 text-[13px] ${accent ? "text-white/70" : "text-nuit/55"}`}>{sub}</p>}
     </div>
   );
