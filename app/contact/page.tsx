@@ -32,7 +32,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
             </a>
             <h2 className="text-2xl font-bold">Demande de devis</h2>
             <p className="mt-2 text-[15px] text-nuit/70">Les champs marqués d&apos;un * sont obligatoires. Comptez 2 minutes.</p>
-            <QuoteForm initialMessage={initialMessage} initialOffer={offre} />
+            <QuoteForm initialMessage={initialMessage} initialOffer={offre ?? service} />
           </div>
 
           <aside className="verre-cote-plat space-y-4">

@@ -43,6 +43,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
 
   const defaultType =
     initialOffer === "E-commerce" ? "Boutique en ligne" : initialOffer === "Site dynamique" ? "Site dynamique" : initialOffer === "One Page" ? "Site web vitrine"
+      : initialOffer?.includes("immersif") ? projectTypes[5]
       : sectorGroups[0].offers.some((o) => o.name === initialOffer) ? projectTypes[3]
       : sectorGroups[1].offers.some((o) => o.name === initialOffer) ? projectTypes[4] : "";
 
@@ -322,7 +323,7 @@ function Choices({ name, label, options, defaultValue = "", optional, compact, e
         {options.map((o) => {
           const on = val === o;
           return (
-            <label key={o} className={`flex cursor-pointer items-center transition-all ${compact ? "gap-2 rounded-full px-3.5 py-2 text-[13.5px]" : "gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] leading-snug sm:text-[14.5px]"} border-2 bg-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet/40 ${on ? "border-violet bg-lavande/50 font-semibold text-violet" : error ? "border-red-300 hover:border-violet-300" : "border-violet-100 hover:border-violet-300"}`}>
+            <label key={o} className={`flex cursor-pointer items-center transition-all ${compact ? "gap-2 rounded-full px-3.5 py-2 text-[13.5px]" : "gap-2.5 rounded-xl odd:last:col-span-full px-3 py-2.5 text-[13.5px] leading-snug sm:text-[14.5px]"} border-2 bg-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet/40 ${on ? "border-violet bg-lavande/50 font-semibold text-violet" : error ? "border-red-300 hover:border-violet-300" : "border-violet-100 hover:border-violet-300"}`}>
               <input type="radio" name={name} value={o} checked={on} onChange={() => { setVal(o); onPick?.(); }} className="sr-only" />
               {(!compact || on) && (
                 <span className={`flex shrink-0 items-center justify-center rounded-full border-2 transition-colors ${compact ? "h-4 w-4" : "h-5 w-5"} ${on ? "border-violet bg-violet text-white" : "border-violet-200"}`}>

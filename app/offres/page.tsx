@@ -92,7 +92,7 @@ export default function OffresPage() {
           <SectionHeading tag="Prestations complémentaires" title="Nos autres prestations" intro="Pour les projets qui vont au-delà d'un site : applications, design, sécurité, communication et maintenance. Les tarifs sont indicatifs ; chaque projet fait l'objet d'un devis gratuit." />
           <div className="grid gap-4 md:grid-cols-2">
             {otherServices.map((s, i) => (
-              <Stage key={s.name} glow className="ab-lift cut relative flex flex-col justify-between gap-4 rounded-2xl bg-white p-6 sm:flex-row sm:items-center">
+              <Stage key={s.name} glow className="ab-lift cut relative md:odd:last:col-span-2 flex flex-col justify-between gap-4 rounded-2xl bg-white p-6 sm:flex-row sm:items-center">
                 <div data-a="rise" className="relative" style={d((i % 2) * 120)}>
                   <h3 className="text-lg font-bold">{s.name}</h3>
                   <p className="mt-1 text-sm text-nuit/65">{s.content}</p>

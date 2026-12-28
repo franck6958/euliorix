@@ -28,6 +28,7 @@ export const keywords = [
   "design graphique",
   "communication digitale",
   "installation de caméras de surveillance",
+  "conception de sites immersifs en 3D",
   "vidéosurveillance",
 ];
 

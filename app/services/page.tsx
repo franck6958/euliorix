@@ -8,7 +8,7 @@ import { CtaBanner } from "@/components/CtaBanner";
 
 export const metadata: Metadata = {
   title: "Services : sites web, applications web et mobiles, design",
-  description: "Analyse et conception, création de sites web, applications web et mobiles, design graphique, sécurisation, communication digitale et installation de caméras de surveillance.",
+  description: "Analyse et conception, création de sites web et de sites immersifs, applications web et mobiles, design graphique, sécurisation, communication digitale et installation de caméras de surveillance.",
   alternates: { canonical: "/services" },
 };
 
@@ -16,7 +16,7 @@ export default function ServicesPage() {
   return (
     <>
       <JsonLd data={[webPage("CollectionPage", "Services", "/services", metadata.description as string), breadcrumb("Services", "/services"), servicesLd()]} />
-      <PageHero tag="Nos services" title="Nos services" intro="Sept domaines d'intervention, présentés clairement. Pour chacun : ce que c'est, pour qui, et ce que vous y gagnez.">
+      <PageHero tag="Nos services" title="Nos services" intro="Huit domaines d'intervention, présentés clairement. Pour chacun : ce que c'est, pour qui, et ce que vous y gagnez.">
         <ul className="mt-10 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {services.map((s, i) => {
             // Dernière pastille seule sur sa ligne : même largeur que les autres, centrée.

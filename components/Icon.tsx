@@ -1,7 +1,7 @@
 // Icônes des services et des valeurs : Phosphor, style plein, dans une pastille violette à angle coupé (comme le logo).
 // L'entrée « /ssr » fonctionne aussi bien dans les composants serveur que dans les composants client.
 import {
-  ClipboardTextIcon, BrowsersIcon, DeviceMobileIcon, PenNibIcon, ShieldCheckIcon, MegaphoneSimpleIcon, SecurityCameraIcon,
+  ClipboardTextIcon, BrowsersIcon, DeviceMobileIcon, PenNibIcon, ShieldCheckIcon, MegaphoneSimpleIcon, SecurityCameraIcon, CubeFocusIcon,
   CrosshairIcon, HandshakeIcon, LightbulbFilamentIcon, SealCheckIcon,
 } from "@phosphor-icons/react/ssr";
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
@@ -10,6 +10,7 @@ import type { IconName } from "@/lib/data";
 const map: Record<IconName, PhosphorIcon> = {
   analyse: ClipboardTextIcon,
   web: BrowsersIcon,
+  immersif: CubeFocusIcon,
   mobile: DeviceMobileIcon,
   design: PenNibIcon,
   securite: ShieldCheckIcon,

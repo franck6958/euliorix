@@ -44,6 +44,7 @@ export const clientSpace = { href: "/espace-client", label: "Espace client" };
 export type IconName =
   | "analyse"
   | "web"
+  | "immersif"
   | "mobile"
   | "design"
   | "securite"
@@ -97,6 +98,23 @@ export const services: {
       "Un espace d'administration pour modifier vos contenus",
     ],
     example: "Placo Pro 237 : un site vitrine qui met en avant le savoir-faire d'une entreprise du bâtiment.",
+  },
+  {
+    slug: "sites-immersifs",
+    icon: "immersif",
+    tag: "Immersif",
+    title: "Conception de sites immersifs",
+    short: "Des sites en 3D et animés, qui font vivre votre univers à vos visiteurs. Prix sur devis.",
+    what:
+      "Nous créons des sites où le visiteur entre dans votre univers : objets et décors en 3D, animations qui avancent quand on fait défiler la page, visites virtuelles, sons et effets de profondeur. Le prix dépend du nombre de scènes et du niveau d'animation : après un premier échange, nous vous remettons un devis détaillé, gratuit et sans engagement.",
+    forWho: "Les marques, artistes, hôtels, agences immobilières, musées et événements qui veulent marquer les esprits et se distinguer d'un site classique.",
+    benefits: [
+      "Un scénario et des maquettes validés avec vous avant la réalisation",
+      "Des scènes en 3D et des animations créées pour votre marque",
+      "Une version allégée pour les téléphones et les connexions lentes",
+      "Des textes lisibles par Google, malgré les effets visuels",
+      "Un devis détaillé et gratuit, sans engagement",
+    ],
   },
   {
     slug: "applications",
@@ -453,6 +471,7 @@ export const comparison: { label: string; values: (boolean | string)[] }[] = [
 // PROPOSITIONS À VALIDER
 export const otherServices = [
   { name: "Analyse et conception d'un projet logiciel", content: "Écoute du besoin, cahier des charges, maquettes", price: "à partir de 40 000 FCFA" },
+  { name: "Conception de sites immersifs", content: "Scènes en 3D, animations au défilement, visites virtuelles", price: "Sur devis" },
   { name: "Application web sur mesure", content: "Conception et développement selon votre besoin", price: "à partir de 500 000 FCFA" },
   { name: "Application mobile (Android et iOS)", content: "Conception, développement et publication", price: "à partir de 600 000 FCFA" },
   { name: "Design graphique", content: "Logo, identité visuelle, supports de communication", price: "à partir de 50 000 FCFA" },
@@ -558,7 +577,7 @@ export const projects: {
   },
 ];
 
-export const projectTypes = ["Site web vitrine", "Site dynamique", "Boutique en ligne", "Site métier (restaurant, hôtel, agence…)", "Application de gestion (école, hôpital, pressing…)", "Application web", "Application mobile", "Design graphique", "Sécurisation", "Communication digitale", "Vidéosurveillance (caméras)", "Autre / je ne sais pas encore"];
+export const projectTypes = ["Site web vitrine", "Site dynamique", "Boutique en ligne", "Site métier (restaurant, hôtel, agence…)", "Application de gestion (école, hôpital, pressing…)", "Site immersif (3D, animations)", "Application web", "Application mobile", "Design graphique", "Sécurisation", "Communication digitale", "Vidéosurveillance (caméras)", "Autre / je ne sais pas encore"];
 export const budgets = ["Moins de 100 000 FCFA", "100 000 à 250 000 FCFA", "250 000 à 500 000 FCFA", "500 000 à 1 000 000 FCFA", "Plus de 1 000 000 FCFA", "Je ne sais pas encore"];
 export const delays = ["Dès que possible", "Dans le mois", "D'ici 2 à 3 mois", "Pas de date précise"];
 
