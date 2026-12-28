@@ -21,9 +21,10 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
     <>
       <JsonLd data={[webPage("ContactPage", "Contact et devis", "/contact", metadata.description as string), breadcrumb("Contact et devis", "/contact")]} />
       <PageHero tag="Contact et devis" title="Parlons de votre projet" intro="Racontez-nous votre idée en quelques lignes. Le devis est gratuit et sans engagement." />
-      <section className="px-5 py-14 sm:py-20 sm:px-8">
-        <div className="mx-auto grid max-w-6xl gap-6 sm:gap-10 lg:grid-cols-[1.6fr_1fr]">
-          <div className="cut cut-lg rounded-3xl bg-lavande p-5 sm:p-10">
+      <section className="es-scene px-3 py-12 sm:px-8 sm:py-20">
+        <div aria-hidden className="es-decor"><i /><i /><i /></div>
+        <div className="verre relative mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 sm:gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <div className="verre-panneau verre-connexion min-w-0 px-4 py-6 sm:p-10">
             {/* Raccourci WhatsApp en tête de formulaire sur mobile */}
             <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="mb-6 flex items-center gap-3 rounded-xl bg-[#25D366] px-4 py-3 text-white lg:hidden">
               <WhatsAppIcon className="h-7 w-7 shrink-0" />
@@ -34,15 +35,15 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
             <QuoteForm initialMessage={initialMessage} initialOffer={offre} />
           </div>
 
-          <aside className="space-y-4">
-            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="cut hidden items-center gap-4 rounded-2xl bg-[#25D366] p-6 text-white lg:flex transition-transform hover:-translate-y-0.5">
+          <aside className="verre-cote-plat space-y-4">
+            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="hidden items-center gap-4 rounded-[1.75rem] bg-[#25D366] p-6 text-white lg:flex transition-transform hover:-translate-y-0.5">
               <WhatsAppIcon className="h-10 w-10 shrink-0" />
               <span>
                 <span className="block font-display text-lg font-bold">Écrivez-nous sur WhatsApp</span>
                 <span className="text-sm text-white/90">Le plus rapide pour démarrer</span>
               </span>
             </a>
-            <div className="cut space-y-5 rounded-2xl bg-white p-6 ring-1 ring-violet-100">
+            <div className="verre-panneau sans-neige space-y-5 p-6">
               <ContactLine icon={<Phone className="h-5 w-5" />} label="Téléphone (appels)">
                 <a href={`tel:+${site.phoneRaw}`} className="hover:text-violet">{site.phone}</a>
               </ContactLine>

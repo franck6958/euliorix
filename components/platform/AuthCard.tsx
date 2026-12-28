@@ -142,7 +142,7 @@ export function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
         </ul>
       </div>
 
-      <div className="verre verre-panneau verre-connexion min-w-0 p-6 sm:p-10">
+      <div className="verre verre-panneau verre-connexion min-w-0 px-4 py-6 sm:p-10">
         {pending ? (
           <div className="es-pop">
             <button onClick={reset} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-violet hover:underline"><ArrowLeft className="h-4 w-4" /> Changer d&apos;adresse</button>

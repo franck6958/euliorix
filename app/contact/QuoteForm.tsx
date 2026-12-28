@@ -128,7 +128,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
   if (status === "sent") {
     return (
       <div role="status" className="mt-8 rounded-2xl bg-white p-10 text-center">
-        <CheckCircle2 className="mx-auto h-14 w-14 text-violet" strokeWidth={1.75} />
+        <span className="verre-icone mx-auto flex h-16 w-16 items-center justify-center rounded-2xl"><CheckCircle2 className="h-9 w-9" strokeWidth={1.75} /></span>
         <h3 className="mt-5 text-2xl font-bold">
           Merci ! Nous revenons vers vous très vite.
           <Sparkle className="ml-2 h-5 w-5 align-middle" />
@@ -236,7 +236,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
       </div>
 
       {last ? (
-        <div className="mt-7 space-y-4 rounded-2xl bg-lavande/60 p-5 sm:p-6">
+        <div className="mt-7 space-y-4 sm:rounded-2xl sm:bg-lavande/60 sm:p-6">
           <div data-field="consent">
             <label className="flex cursor-pointer gap-3 text-sm leading-relaxed text-nuit/80">
               <input type="checkbox" name="consent" value="oui" onChange={() => clear("consent")} className="mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-violet" />
@@ -249,7 +249,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
           </div>
 
           <div className="sm:max-w-sm">
-            <Turnstile ref={turnstile} onToken={setCaptcha} />
+            <Turnstile ref={turnstile} theme="dark" onToken={setCaptcha} />
           </div>
 
           {status === "error" && (
@@ -329,7 +329,7 @@ function Choices({ name, label, options, defaultValue = "", optional, compact, e
                   {on && <Check className={compact ? "h-2.5 w-2.5" : "h-3 w-3"} strokeWidth={3.5} />}
                 </span>
               )}
-              <span>{o.replace(/(\d) (?=\d)/g, "$1 ")}</span>
+              <span className="min-w-0">{o.replace(/(\d) (?=\d)/g, "$1 ").replace("Vidéosurveillance", "Vidéo\u00ADsurveillance").replace("Communication", "Communi\u00ADcation")}</span>
             </label>
           );
         })}

@@ -682,6 +682,7 @@
 .verre-menu-plat { animation: verre-gauche .8s cubic-bezier(.2,.8,.2,1) both; }
 .verre-connexion { animation: verre-connexion .8s cubic-bezier(.2,.8,.2,1) .08s both; }
 @keyframes verre-connexion { from { opacity: 0; filter: blur(14px); translate: 40px 0; } to { opacity: 1; filter: none; translate: none; } }
+.verre-cote-plat > * { animation: verre-droite .8s cubic-bezier(.2,.8,.2,1) .2s both; }
 .verre-cote > * { animation: verre-droite .8s cubic-bezier(.2,.8,.2,1) both; }
 .verre-cote > :nth-child(2) { animation-delay: .12s; }
 .verre-cote > :nth-child(3) { animation-delay: .24s; }
@@ -764,6 +765,6 @@
 .verre .receipt .text-\[\#c77700\] { color: #c77700; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau, .verre-fenetre, .verre-icone, .verre-menu-plat, .verre-connexion { animation: none !important; }
+  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau, .verre-fenetre, .verre-icone, .verre-menu-plat, .verre-cote-plat > *, .verre-connexion { animation: none !important; }
   .verre-carte, .verre-kpi, .verre-menu, .verre-cote { transition: none; }
 }

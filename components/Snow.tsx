@@ -124,8 +124,8 @@ export function Snow() {
         ctx.restore();
       }
       if (again) byDepth();
-      // Rien ne tombe devant la démonstration ni devant le formulaire de connexion : ils restent lisibles.
-      document.querySelectorAll(".es-scene-demo, .verre-connexion").forEach((el) => {
+      // Rien ne tombe devant la démonstration ni devant les formulaires : ils restent lisibles.
+      document.querySelectorAll(".es-scene-demo, .verre-connexion, .sans-neige").forEach((el) => {
         const r = el.getBoundingClientRect();
         if (r.top < h && r.bottom > 0) ctx.clearRect(r.left, r.top, r.width, r.height);
       });
