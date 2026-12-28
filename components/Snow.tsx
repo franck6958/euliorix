@@ -43,6 +43,7 @@ function makeSprite(blur: number) {
  * Neige qui tombe sur le site pendant la période des fêtes (lib/festive.ts).
  * Rendu réaliste : profondeur, flocons ouateux, rafales de vent communes à tous les flocons.
  * Canvas léger, sans effet sur les clics ; en pause quand l'onglet est caché, absente du tableau de bord,
+ * dessinée derrière le contenu pour que les textes restent lisibles,
  * désactivée si le visiteur préfère réduire les animations.
  */
 export function Snow() {
@@ -124,11 +125,6 @@ export function Snow() {
         ctx.restore();
       }
       if (again) byDepth();
-      // Rien ne tombe devant la démonstration ni devant les formulaires : ils restent lisibles.
-      document.querySelectorAll(".es-scene-demo, .verre-connexion, .sans-neige").forEach((el) => {
-        const r = el.getBoundingClientRect();
-        if (r.top < h && r.bottom > 0) ctx.clearRect(r.left, r.top, r.width, r.height);
-      });
       raf = requestAnimationFrame(frame);
     };
 
@@ -152,5 +148,5 @@ export function Snow() {
   }, [on]);
 
   if (!on) return null;
-  return <canvas ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 z-40 h-full w-full" />;
+  return <canvas ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 h-full w-full" />;
 }

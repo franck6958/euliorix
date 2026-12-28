@@ -10,10 +10,12 @@ type Service = (typeof services)[number];
 /** Les cartes de la page Services : même mise en page, animées à leur arrivée à l'écran. */
 export function ServicesExplorer() {
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-5 py-14 sm:px-8 sm:py-20">
-      {services.map((s) => (
-        <ServiceCard key={s.slug} s={s} />
-      ))}
+    <div>
+      <div className="mx-auto max-w-6xl space-y-6 px-3 py-12 sm:px-8 sm:py-20">
+        {services.map((s) => (
+          <ServiceCard key={s.slug} s={s} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -59,9 +61,9 @@ function ServiceCard({ s }: { s: Service }) {
       ref={ref}
       id={s.slug}
       onPointerMove={onMove}
-      className={`svc svc-card cut cut-lg relative scroll-mt-28 grid gap-10 rounded-3xl bg-lavande p-8 sm:p-12 lg:grid-cols-[1fr_1.1fr] ${on ? "is-in" : ""}`}
+      className={`svc svc-card verre-panneau verre-service scroll-mt-28 grid gap-8 px-5 py-8 sm:gap-10 sm:p-12 lg:grid-cols-[1fr_1.1fr] ${on ? "is-in" : ""}`}
     >
-      <span aria-hidden className="svc-glow pointer-events-none absolute inset-0 rounded-3xl" />
+      <span aria-hidden className="svc-glow pointer-events-none absolute inset-0 rounded-[inherit]" />
 
       <div className="relative">
         <div className="relative inline-flex">
@@ -88,7 +90,7 @@ function ServiceCard({ s }: { s: Service }) {
       </div>
 
       <div className="relative flex flex-col">
-        <div data-a="rise" className="rounded-2xl bg-white p-7" style={d(300)}>
+        <div data-a="rise" className="rounded-2xl bg-white p-5 ring-1 ring-violet-100 sm:p-7" style={d(300)}>
           <h3 className="font-display text-sm font-bold uppercase tracking-wide !text-nuit/50">Ce que vous obtenez</h3>
           <ul className="mt-4 space-y-3">
             {s.benefits.map((b, k) => {
@@ -105,7 +107,7 @@ function ServiceCard({ s }: { s: Service }) {
           </ul>
         </div>
         {s.example && (
-          <div data-a="rise" className="mt-4 rounded-2xl border-l-4 border-violet bg-white/60 p-5" style={d(900)}>
+          <div data-a="rise" className="mt-4 rounded-2xl border-l-4 border-spark bg-white/60 p-5" style={d(900)}>
             <p className="tag !text-xs">Un exemple</p>
             <p className="mt-1 text-[15px] text-nuit/80">{s.example}</p>
           </div>

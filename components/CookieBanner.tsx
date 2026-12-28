@@ -36,7 +36,7 @@ export function CookieBanner() {
 
   return (
     <div role="dialog" aria-live="polite" aria-label="Gestion des cookies" className="fixed inset-x-3 bottom-3 z-50 sm:left-5 sm:right-auto sm:max-w-md">
-      <div className="cut rounded-2xl border border-violet-100 bg-white p-4 shadow-2xl shadow-violet/20 sm:p-6">
+      <div className="verre verre-fenetre rounded-3xl p-4 sm:p-6">
         <p className="tag mb-2 hidden sm:block">Cookies</p>
         <p className="text-[13px] leading-relaxed text-nuit/80 sm:text-sm">
           Nous comptons les visites de façon anonyme (pages vues, provenance, appareil, pays) pour améliorer le site. Si vous acceptez, nous suivons aussi votre visite en détail : un identifiant gardé dans ce navigateur et votre adresse IP.{" "}

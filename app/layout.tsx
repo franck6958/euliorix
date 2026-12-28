@@ -62,7 +62,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
         <JsonLd data={siteGraph()} />
         <Header />
-        <main id="contenu">{children}</main>
+        {/* Décor violet et orange, fixe derrière toutes les pages */}
+        <div aria-hidden className="es-fond"><div className="es-decor"><i /><i /><i /></div></div>
+        <main id="contenu" className="verre es-site">{children}</main>
         <Footer />
         <WhatsAppButton />
         <CookieBanner />

@@ -56,7 +56,7 @@ export function HeroShowcase() {
 
   return (
     <div
-      className="hs-scene relative"
+      className="clair hs-scene relative"
       onPointerMove={onMove}
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={onLeave}

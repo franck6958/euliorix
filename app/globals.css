@@ -659,6 +659,13 @@
 .es-scene { position: relative; overflow: hidden; min-height: 100vh; background: linear-gradient(125deg, #2b0f35 0%, #5f1d6d 48%, #3e1248 100%); }
 .es-scene-demo { min-height: 480px; border-radius: 2rem; }
 .es-scene-connexion { min-height: calc(100vh - 72px); display: flex; align-items: center; }
+/* Décor de tout le site : fixe, derrière la neige (-10) et le contenu. */
+.es-fond { position: fixed; inset: 0; z-index: -20; background: linear-gradient(125deg, #2b0f35 0%, #5f1d6d 48%, #3e1248 100%); }
+.es-fond .es-decor i:nth-child(1) { opacity: .5; }
+.es-fond .es-decor i:nth-child(2) { opacity: .36; }
+.es-fond .es-decor i:nth-child(3) { opacity: .3; }
+@media print { .es-fond { display: none; } }
+@media screen { body { background-color: #3a1145; } }
 .es-decor { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .es-decor::after { content: ""; position: absolute; inset: 0; background: url("/motif.svg") center / 260px; opacity: .1; }
 .es-decor i { position: absolute; border-radius: 9999px; filter: blur(70px); }
@@ -677,6 +684,10 @@
   .verre-panneau::before { backdrop-filter: blur(22px) saturate(1.3); background: linear-gradient(160deg, rgba(38,16,46,.7), rgba(26,11,31,.6)); }
   .verre-carte:not(.verre-vif) { backdrop-filter: blur(22px) saturate(1.3); }
 }
+/* Cartes de service : du flou au net à leur arrivée. Sans flou d'arrière-plan, pour un défilement fluide. */
+.verre-service::before { backdrop-filter: none; background: linear-gradient(160deg, rgba(38,16,46,.8), rgba(26,11,31,.72)); }
+.js .verre-service:not(.is-in) { opacity: 0; }
+.verre-service.is-in { animation: verre-net .7s cubic-bezier(.2,.8,.2,1) both; }
 .verre-menu { animation: verre-gauche .8s cubic-bezier(.2,.8,.2,1) both; }
 .verre-centre { animation: verre-net .7s cubic-bezier(.2,.8,.2,1) .08s both; }
 .verre-menu-plat { animation: verre-gauche .8s cubic-bezier(.2,.8,.2,1) both; }
@@ -735,13 +746,17 @@
   --serie-in: #cd8fdb;
   color: #fff; color-scheme: dark;
 }
-.verre :is(h2, h3, h4) { color: #fff; }
+.verre :is(h1, h2, h3, h4) { color: #fff; }
 .verre .bg-white, .verre .bg-white\/60, .verre .bg-white\/70 { background-color: rgba(255,255,255,.075); }
 .verre :is(button, a, label).bg-white:hover { background-color: rgba(255,255,255,.18); }
 .verre .bg-nuit { background-color: #14071a; }
 .verre .bg-violet, .verre .btn-violet { background-color: #8a35a0; color: #fff; }
 .verre .btn-violet:hover { background-color: #9c43b3; }
-.verre .bg-spark, .verre .btn-spark { --color-nuit: #1a0b1f; color: #1a0b1f; }
+.verre .bg-spark, .verre .btn-spark { --color-nuit: #1a0b1f; --color-violet: #5f1d6d; color: #1a0b1f; }
+.verre .hover\:bg-spark:hover { --color-nuit: #1a0b1f; color: #1a0b1f; }
+.verre .hover\:bg-violet:hover, .verre .hover\:bg-violet-900:hover { background-color: #9c43b3; color: #fff; }
+.verre .hover\:bg-white:hover { background-color: rgba(255,255,255,.18); }
+.verre .verre-menu > .bg-white { background-color: #fff; }
 .verre .btn-ghost { border-color: rgba(255,255,255,.28); color: #fff; }
 .verre .btn-ghost:hover { border-color: #fff; background-color: rgba(255,255,255,.12); }
 .verre .bg-red-600:hover { background-color: #b91c1c; }
@@ -751,20 +766,31 @@
 .verre .text-\[\#128C7E\] { color: #7fe6d6; }
 .verre .field { background-color: rgba(12,3,16,.4); }
 .verre option { background-color: #2a1033; color: #fff; }
-/* Le reçu reste un papier blanc, même dans une fenêtre sombre */
-.verre .receipt {
+/* Restent clairs sur le fond sombre : le reçu (un papier) et ce qui montre un vrai site ou un logo (.clair) */
+.verre :is(.receipt, .clair) {
   --color-nuit: #1a0b1f; --color-lavande: #f6f1f7;
   --color-violet: #5f1d6d; --color-violet-900: #3e1248; --color-violet-500: #8a4a98; --color-violet-300: #b98bc3; --color-violet-100: #e6d6ea;
   --color-emerald-50: #ecfdf5; --color-emerald-100: #d0fae5; --color-emerald-200: #a4f4cf; --color-emerald-700: #007a55;
   color: #1a0b1f; color-scheme: light;
 }
-.verre .receipt, .verre .receipt .bg-white { background-color: #fff; }
-.verre .receipt .bg-nuit { background-color: #1a0b1f; }
-.verre .receipt .bg-violet { background-color: #5f1d6d; }
-.verre .receipt .text-emerald-600 { color: #009966; }
-.verre .receipt .text-\[\#c77700\] { color: #c77700; }
+.verre .receipt, .verre .clair.bg-white, .verre :is(.receipt, .clair) :is(.bg-white, .bg-white\/60) { background-color: #fff; }
+.verre :is(.receipt, .clair) .bg-nuit { background-color: #1a0b1f; }
+.verre .clair .bg-white\/95 { background-color: rgba(255,255,255,.95); }
+.verre :is(.receipt, .clair) .bg-violet { background-color: #5f1d6d; }
+.verre :is(.receipt, .clair) .text-emerald-600 { color: #009966; }
+.verre :is(.receipt, .clair) .text-\[\#c77700\] { color: #c77700; }
+
+/* Pages du site : les bandes de couleur s'effacent devant le décor, les cartes deviennent des panneaux de verre. */
+.es-site > :is(section, div):is(.bg-lavande, .bg-lavande\/60, .bg-violet), .es-site .es-scene:not(.es-scene-demo) { background: none; }
+.es-site .es-scene:not(.es-scene-demo) > .es-decor, .es-site > section > .pattern { display: none; }
+.es-site .cut { clip-path: none; }
+.es-site .cut:is(.bg-lavande, .bg-white), .es-site .of-card.bg-lavande, .es-site .verre-bloc { background: linear-gradient(160deg, rgba(38,16,46,.8), rgba(26,11,31,.72)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.22), 0 24px 50px -28px rgba(10,2,14,.75); }
+.es-site a.cut.bg-lavande:hover { background: linear-gradient(160deg, rgba(90,38,106,.85), rgba(48,20,57,.8)); }
+.verre-entete { background: rgba(38,16,46,.94); box-shadow: inset 0 -1px 0 rgba(255,255,255,.12); }
+.verre-entete.est-descendu { background: rgba(38,16,46,.8); backdrop-filter: blur(18px) saturate(1.3); }
+.verre-entete.est-ouvert { background: #26102e; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau, .verre-fenetre, .verre-icone, .verre-menu-plat, .verre-cote-plat > *, .verre-connexion { animation: none !important; }
+  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau, .verre-fenetre, .verre-icone, .verre-menu-plat, .verre-cote-plat > *, .verre-service.is-in, .verre-connexion { animation: none !important; }
   .verre-carte, .verre-kpi, .verre-menu, .verre-cote { transition: none; }
 }

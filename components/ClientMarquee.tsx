@@ -29,7 +29,7 @@ function Tiles({ hidden = false }: { hidden?: boolean }) {
               title={p.name}
               tabIndex={copy ? -1 : undefined}
               aria-hidden={copy || undefined}
-              className="group relative flex h-28 w-48 flex-col items-center justify-center"
+              className="clair group relative flex h-28 w-48 flex-col items-center justify-center rounded-2xl bg-white"
             >
               {/* Logo : gris au repos, en couleur au survol */}
               <span className="flex flex-col items-center gap-1.5 opacity-60 grayscale transition duration-500 group-hover:-translate-y-3 group-hover:opacity-100 group-hover:grayscale-0">
@@ -58,7 +58,7 @@ function Tiles({ hidden = false }: { hidden?: boolean }) {
 /** « Ils nous ont fait confiance » : intitulé fixe, cartes logo qui défilent en continu. */
 export function ClientMarquee() {
   return (
-    <div className="relative border-t border-violet-100 bg-white">
+    <div className="relative border-t border-violet-100">
       <div className="mx-auto grid max-w-6xl items-center gap-6 px-5 py-10 sm:px-8 lg:grid-cols-[340px_1fr] lg:gap-8 lg:py-12">
         <Reveal>
           <p className="tag whitespace-nowrap">Ils nous ont fait confiance</p>

@@ -52,7 +52,7 @@ export default function OffresPage() {
       <section className="px-5 py-14 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-6xl">
           <SectionHeading tag="Comparatif" title="Ce qui est inclus, formule par formule" />
-          <Stage className="overflow-x-auto rounded-2xl ring-1 ring-violet-100">
+          <Stage className="verre-bloc overflow-x-auto rounded-2xl">
             <table className="w-full border-collapse text-left text-[13px] sm:min-w-[640px] sm:text-[15px]">
               <caption className="sr-only">Comparatif des trois formules</caption>
               <thead>
@@ -129,7 +129,7 @@ export default function OffresPage() {
           <SectionHeading tag="Questions fréquentes" title="Vos questions, nos réponses" center />
           <Stage className="space-y-3">
             {faq.map((f, i) => (
-              <details key={f.q} data-a="rise" style={d(i * 80)} className="of-faq group rounded-2xl bg-lavande p-5 open:bg-violet-100/50 sm:p-6">
+              <details key={f.q} data-a="rise" style={d(i * 80)} className="of-faq verre-bloc group rounded-2xl p-5 open:bg-violet-100/50 sm:p-6">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-[16px] font-semibold text-violet sm:text-[17px]">
                   {f.q}
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet text-white transition-transform group-open:rotate-45" aria-hidden>+</span>

@@ -8,7 +8,7 @@ const d = (ms: number) => ({ "--d": ms }) as React.CSSProperties;
 /** Couleurs de chaque teinte de carte, toutes tirées de la charte. */
 const TONES: Record<Tone, { card: string; title: string; text: string; soft: string; price: string; delay: string; check: string; btn: string; badge: string; shine: boolean }> = {
   lavande: { card: "bg-lavande", title: "", text: "text-nuit/70", soft: "text-nuit/55", price: "text-violet", delay: "text-violet-500", check: "text-violet", btn: "btn-violet", badge: "bg-spark text-nuit", shine: false },
-  violet: { card: "bg-violet text-white shadow-2xl shadow-violet/30", title: "!text-white", text: "text-white/80", soft: "text-white/70", price: "text-white", delay: "text-violet-300", check: "text-spark", btn: "btn-spark", badge: "bg-spark text-nuit", shine: true },
+  violet: { card: "bg-violet text-white shadow-2xl shadow-violet/30", title: "!text-white", text: "text-white/80", soft: "text-white/70", price: "text-white", delay: "text-white/70", check: "text-spark", btn: "btn-spark", badge: "bg-spark text-nuit", shine: true },
   nuit: { card: "bg-nuit text-white shadow-2xl shadow-nuit/30", title: "!text-white", text: "text-white/75", soft: "text-white/60", price: "text-spark", delay: "text-white/50", check: "text-spark", btn: "btn-spark", badge: "bg-spark text-nuit", shine: true },
   spark: { card: "bg-spark text-nuit shadow-2xl shadow-spark/30", title: "!text-nuit", text: "text-nuit/80", soft: "text-nuit/65", price: "text-violet", delay: "text-nuit/60", check: "text-violet", btn: "btn-violet", badge: "bg-violet text-white", shine: true },
 };

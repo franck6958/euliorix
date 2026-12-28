@@ -117,8 +117,8 @@ export default function AProposPage() {
       </section>
 
       <section className="px-5 sm:px-8">
-        <Stage className="mx-auto flex max-w-6xl flex-col items-center gap-6 rounded-3xl bg-lavande p-10 text-center">
-          <span data-a="zoom" className="ab-shine relative inline-block overflow-hidden" style={d(0)}>
+        <Stage className="mx-auto verre-bloc flex max-w-6xl flex-col items-center gap-6 rounded-3xl p-10 text-center">
+          <span data-a="zoom" className="clair ab-shine relative inline-block overflow-hidden rounded-2xl bg-white px-6 py-4" style={d(0)}>
           <Image src="/logo-euliorix-site.png" alt="Euliorix" width={1729} height={418} className="h-12 w-auto" />
           </span>
           <p data-a="rise" style={d(250)} className="max-w-2xl text-[15px] leading-relaxed text-nuit/70">

@@ -38,7 +38,7 @@ export function Header() {
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
   return (
-    <header className={`fixed inset-x-0 top-0 z-50 transition-all ${scrolled || open ? "bg-white/95 shadow-sm shadow-violet/5 backdrop-blur" : "bg-white"}`}>
+    <header className={`verre verre-entete fixed inset-x-0 top-0 z-50 transition-all ${open ? "est-ouvert" : scrolled ? "est-descendu" : ""}`}>
       <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-spark focus:px-4 focus:py-2 focus:text-nuit">
         Aller au contenu
       </a>
@@ -97,7 +97,7 @@ export function Header() {
       </div>
       {!open && <Garland />}
       {open && (
-        <nav id="menu-mobile" aria-label="Navigation mobile" className="h-[calc(100dvh-72px)] overflow-y-auto border-t border-violet-100 bg-white px-5 pb-10 pt-4 lg:hidden">
+        <nav id="menu-mobile" aria-label="Navigation mobile" className="h-[calc(100dvh-72px)] overflow-y-auto border-t border-violet-100 px-5 pb-10 pt-4 lg:hidden">
           <ul className="space-y-1">
             {[{ href: "/", label: "Accueil" }, ...nav, { href: "/contact", label: "Contact et devis" }, clientSpace].map((l) => (
               <li key={l.href}>
