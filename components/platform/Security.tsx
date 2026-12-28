@@ -23,8 +23,8 @@ export function MfaCard({ onDone, onCancel }: { onDone: () => void; onCancel: ()
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <div className="es-pop mx-auto max-w-md rounded-3xl bg-white p-8 ring-1 ring-violet-100">
-      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-lavande text-violet"><Smartphone className="h-7 w-7" /></span>
+    <div className="verre verre-panneau verre-connexion mx-auto max-w-md p-6 sm:p-8">
+      <span className="verre-icone flex h-14 w-14 items-center justify-center rounded-2xl"><Smartphone className="h-7 w-7" /></span>
       <h2 className="mt-4 font-display text-xl font-bold">Confirmez que c&apos;est bien vous</h2>
       <p className="mt-2 text-[15px] text-nuit/70">Ouvrez votre application d&apos;authentification et saisissez le code à 6 chiffres. Sans téléphone, utilisez un code de secours.</p>
       <form className="mt-6 space-y-4" onSubmit={async (e) => {

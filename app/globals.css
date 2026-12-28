@@ -658,6 +658,7 @@
 /* Pas de « isolation » ici : les fenêtres doivent passer devant l'en-tête du site. */
 .es-scene { position: relative; overflow: hidden; min-height: 100vh; background: linear-gradient(125deg, #2b0f35 0%, #5f1d6d 48%, #3e1248 100%); }
 .es-scene-demo { min-height: 480px; border-radius: 2rem; }
+.es-scene-connexion { min-height: calc(100vh - 72px); display: flex; align-items: center; }
 .es-decor { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .es-decor::after { content: ""; position: absolute; inset: 0; background: url("/motif.svg") center / 260px; opacity: .1; }
 .es-decor i { position: absolute; border-radius: 9999px; filter: blur(70px); }
@@ -678,6 +679,9 @@
 }
 .verre-menu { animation: verre-gauche .8s cubic-bezier(.2,.8,.2,1) both; }
 .verre-centre { animation: verre-net .7s cubic-bezier(.2,.8,.2,1) .08s both; }
+.verre-menu-plat { animation: verre-gauche .8s cubic-bezier(.2,.8,.2,1) both; }
+.verre-connexion { animation: verre-connexion .8s cubic-bezier(.2,.8,.2,1) .08s both; }
+@keyframes verre-connexion { from { opacity: 0; filter: blur(14px); translate: 40px 0; } to { opacity: 1; filter: none; translate: none; } }
 .verre-cote > * { animation: verre-droite .8s cubic-bezier(.2,.8,.2,1) both; }
 .verre-cote > :nth-child(2) { animation-delay: .12s; }
 .verre-cote > :nth-child(3) { animation-delay: .24s; }
@@ -760,6 +764,6 @@
 .verre .receipt .text-\[\#c77700\] { color: #c77700; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau, .verre-fenetre, .verre-icone { animation: none !important; }
+  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau, .verre-fenetre, .verre-icone, .verre-menu-plat, .verre-connexion { animation: none !important; }
   .verre-carte, .verre-kpi, .verre-menu, .verre-cote { transition: none; }
 }

@@ -8,13 +8,13 @@ export function HorsConnexion({ children, sinon = null }: { children: ReactNode;
   return useSignedIn() ? sinon : children;
 }
 
-/** Section de l'espace : décor animé en pleine largeur une fois connecté, page claire pour les visiteurs. */
+/** Section de l'espace : décor animé en pleine largeur, pour la connexion comme pour le tableau de bord. */
 export function CadreEspace({ children }: { children: ReactNode }) {
   const on = useSignedIn();
   return (
-    <section id="mon-espace" className={on ? "es-scene px-3 pb-14 pt-28 sm:px-6" : "scroll-mt-24 px-5 pt-14 sm:px-8 sm:pt-20"}>
-      {on && <div aria-hidden className="es-decor"><i /><i /><i /></div>}
-      <div className={`relative mx-auto ${on ? "max-w-[1680px]" : "max-w-[1440px]"}`}>{children}</div>
+    <section id="mon-espace" className={`es-scene px-3 sm:px-6 ${on ? "pb-14 pt-28" : "es-scene-connexion scroll-mt-[72px] py-12 sm:py-16"}`}>
+      <div aria-hidden className="es-decor"><i /><i /><i /></div>
+      <div className={"relative mx-auto w-full max-w-[1680px]"}>{children}</div>
     </section>
   );
 }

@@ -128,25 +128,25 @@ export function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
   const reset = () => { setPending(null); setCode(""); setError(null); };
 
   return (
-    <div className="es-pop cut cut-lg grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-3xl ring-1 ring-violet-100 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="min-w-0 bg-violet p-8 text-white sm:p-12">
+    <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-14">
+      <div className="verre verre-menu-plat min-w-0">
         <p className="tag !text-spark">Espace client</p>
-        <h2 className="mt-3 text-2xl font-bold !text-white sm:text-3xl">Accédez à votre espace</h2>
+        <h2 className="mt-3 text-3xl font-bold sm:text-4xl">Accédez à votre espace</h2>
         <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/80">
           Pas de mot de passe à retenir : connectez-vous avec votre compte Google, ou recevez un code de confirmation par e-mail.
         </p>
-        <ul className="mt-6 space-y-2 text-[14px] text-white/85">
+        <ul className="mt-6 hidden gap-2.5 text-[14px] text-white/90 sm:grid">
           {["Suivez l'avancement de votre projet", "Validez ou commentez les maquettes", "Signez vos devis, retrouvez vos factures", "Écrivez à l'équipe"].map((x) => (
-            <li key={x} className="flex gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-spark" strokeWidth={3} />{x}</li>
+            <li key={x} className="es-pop flex items-center gap-3 rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-violet-100"><Check className="h-4 w-4 shrink-0 text-spark" strokeWidth={3} />{x}</li>
           ))}
         </ul>
       </div>
 
-      <div className="min-w-0 bg-white p-8 sm:p-12">
+      <div className="verre verre-panneau verre-connexion min-w-0 p-6 sm:p-10">
         {pending ? (
           <div className="es-pop">
             <button onClick={reset} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-violet hover:underline"><ArrowLeft className="h-4 w-4" /> Changer d&apos;adresse</button>
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-lavande text-violet"><Mail className="h-7 w-7" /></span>
+            <span className="verre-icone flex h-14 w-14 items-center justify-center rounded-2xl"><Mail className="h-7 w-7" /></span>
             <h3 className="mt-4 font-display text-xl font-bold">Entrez le code reçu par e-mail</h3>
             <p className="mt-2 text-[15px] text-nuit/70">
               Nous venons d&apos;envoyer un code à 6 chiffres à <b className="break-all text-nuit">{pending.target}</b>.
@@ -160,7 +160,7 @@ export function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
               </button>
             </form>
             {/* Vérification discrète pour « Renvoyer le code » : ne s'affiche que si Cloudflare a un doute */}
-            <Turnstile ref={turnstile} appearance="interaction-only" onToken={setCaptcha} className="mt-4" />
+            <Turnstile ref={turnstile} theme="dark" appearance="interaction-only" onToken={setCaptcha} className="mt-4" />
             <p className="mt-4 text-center text-[13px] text-nuit/60">
               Pas reçu ?{" "}
               {wait > 0 ? (
@@ -210,7 +210,7 @@ export function AuthCard({ onSignedIn }: { onSignedIn: () => void }) {
               {mode === "signup" && (
                 <label className="flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte que mes informations servent à suivre mon projet. <a href="/confidentialite" className="font-semibold text-violet underline">Confidentialité</a></label>
               )}
-              <Turnstile ref={turnstile} onToken={(t) => { setCaptcha(t); if (t) setError(null); }} />
+              <Turnstile ref={turnstile} theme="dark" onToken={(t) => { setCaptcha(t); if (t) setError(null); }} />
               {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
               <button disabled={busy !== null || !captcha} className="btn-violet w-full disabled:opacity-60">

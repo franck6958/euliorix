@@ -7,7 +7,7 @@ import { AuthCard } from "./AuthCard";
 import { signOut } from "./api";
 import type { Data } from "./Workspace";
 
-const Wait = () => <div role="status" aria-label="Chargement" className="flex h-64 items-center justify-center rounded-3xl bg-lavande/60"><div className="h-9 w-9 animate-spin rounded-full border-4 border-violet-100 border-t-violet" /></div>;
+const Wait = () => <div role="status" aria-label="Chargement" className="verre flex h-64 items-center justify-center rounded-3xl bg-lavande/60"><div className="h-9 w-9 animate-spin rounded-full border-4 border-violet-100 border-t-violet" /></div>;
 const Workspace = dynamic(() => import("./Workspace"), { ssr: false, loading: Wait });
 const MfaCard = dynamic(() => import("./Security").then((m) => m.MfaCard), { ssr: false, loading: Wait });
 

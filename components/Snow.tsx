@@ -124,9 +124,11 @@ export function Snow() {
         ctx.restore();
       }
       if (again) byDepth();
-      // Rien ne tombe devant la démonstration : ses chiffres restent lisibles.
-      const demo = document.querySelector(".es-scene-demo")?.getBoundingClientRect();
-      if (demo && demo.top < h && demo.bottom > 0) ctx.clearRect(demo.left, demo.top, demo.width, demo.height);
+      // Rien ne tombe devant la démonstration ni devant le formulaire de connexion : ils restent lisibles.
+      document.querySelectorAll(".es-scene-demo, .verre-connexion").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < h && r.bottom > 0) ctx.clearRect(r.left, r.top, r.width, r.height);
+      });
       raf = requestAnimationFrame(frame);
     };
 
