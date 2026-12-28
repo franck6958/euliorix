@@ -14,5 +14,9 @@ export function LazyDemo() {
     io.observe(box.current);
     return () => io.disconnect();
   }, [near]);
-  return <div ref={box} className="min-h-[480px]">{near && <ClientSpace />}</div>;
+  return (
+    <div ref={box} className="es-scene es-scene-demo p-3 sm:p-6">
+      {near && <><div aria-hidden className="es-decor"><i /><i /><i /></div><div className="relative"><ClientSpace /></div></>}
+    </div>
+  );
 }

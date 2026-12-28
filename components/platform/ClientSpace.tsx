@@ -13,8 +13,12 @@ import {
 import { Configurator } from "./Configurator";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
+import { Widgets, type WidgetsData } from "./Verre";
 
 const KEY = "euliorix-demo-espace";
+/** Encaissements inventés des mois passés, comptés dans « Facturé » et « Encaissé » comme dans le graphique. */
+const PAST = [240000, 310000, 420000, 385000];
+const PAST_SUM = PAST.reduce((a, b) => a + b, 0);
 
 type View = string;
 type Modal =
@@ -168,7 +172,7 @@ export function ClientSpace() {
   /* ----- Écran de connexion ----- */
   if (!me) {
     return (
-      <div ref={top} className="es-pop cut cut-lg grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-3xl ring-1 ring-violet-100 lg:grid-cols-2">
+      <div ref={top} className="verre verre-panneau verre-centre overflow-hidden md:grid md:grid-cols-2">
         <div className="relative min-w-0 bg-violet p-8 text-white sm:p-12">
           <p className="tag !text-spark">Démonstration</p>
           <h2 className="mt-3 text-2xl font-bold !text-white sm:text-3xl">Essayez l&apos;espace client</h2>
@@ -233,6 +237,26 @@ export function ClientSpace() {
         { v: "compte", icon: <UserIcon className="h-[18px] w-[18px]" />, label: "Mon compte" },
       ];
   const section = view.split(":")[0];
+
+  /** Colonne de droite, comme dans l'espace réel. Les mois passés sont inventés, comme toute la démonstration. */
+  function widgets(): WidgetsData {
+    const mine = S.invoices.filter((i) => isTeam || i.client === me!.id);
+    const past = (list: number[]) => list.map((n, k) => ({ d: new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth() - 6 + k, 15)).toISOString(), n }));
+    const i = mine.filter((x) => x.status !== "payee").sort((a, b) => a.due.localeCompare(b.due))[0];
+    const p = S.projects.find((x) => x.client === me!.id && x.stage < STAGES.length - 1) || S.projects.find((x) => x.client === me!.id);
+    return {
+      fmt: fcfa,
+      money: { title: isTeam ? "Argent reçu par mois" : "Vos paiements", items: [...mine.filter((x) => x.status === "payee").map((x) => ({ d: x.paidAt || x.date, n: x.amount })), ...(isTeam ? past(PAST) : [])] },
+      next: {
+        title: isTeam ? "Prochain paiement attendu" : "Prochaine échéance",
+        value: i ? fcfa(i.amount) : "Aucun",
+        sub: i ? `${isTeam ? `${user(i.client).company} · ` : ""}${i.due < T ? "en retard depuis" : "avant"} le ${fdate(i.due)}` : "Tout est payé",
+        action: i ? (isTeam ? { label: "Voir les factures", run: () => go("factures") } : { label: "Payer cette facture", run: () => setModal({ k: "pay", id: i.id }) }) : undefined,
+      },
+      leads: isTeam ? [...S.leads.map((l) => ({ d: l.date, n: 1 })), ...past([2, 4, 3, 5, 3, 4])] : undefined,
+      project: p ? { name: p.name, pct: pct(p) } : null,
+    };
+  }
 
   /* ----- Vues côté client ----- */
   function clientDash() {
@@ -625,43 +649,21 @@ export function ClientSpace() {
   /* ----- Vues côté équipe ----- */
   function teamDash() {
     const inv = S.invoices;
-    const billed = inv.reduce((n, i) => n + i.amount, 0);
-    const cashed = inv.filter((i) => i.status === "payee").reduce((n, i) => n + i.amount, 0);
+    const billed = PAST_SUM + inv.reduce((n, i) => n + i.amount, 0);
+    const cashed = PAST_SUM + inv.filter((i) => i.status === "payee").reduce((n, i) => n + i.amount, 0);
     const late = inv.filter((i) => i.status !== "payee" && i.due < T);
     const mrr = S.subs.filter((s) => s.status === "actif").reduce((n, s) => n + (item(s.item)?.price || 0), 0);
     const pendingQ = S.quotes.filter((q) => q.status === "a_signer");
     const newLeads = S.leads.filter((l) => l.status === "nouveau");
-    const months = Array.from({ length: 6 }, (_, k) => {
-      const dt = new Date();
-      dt.setMonth(dt.getMonth() - (5 - k), 1);
-      const key = dt.toISOString().slice(0, 7);
-      const real = inv.filter((i) => i.status === "payee" && i.paidAt?.startsWith(key)).reduce((n, i) => n + i.amount, 0);
-      const past = [310000, 420000, 385000, 290000, 0, 0][k];
-      return { label: dt.toLocaleDateString("fr-FR", { month: "short" }).replace(".", ""), v: real + past, cur: k === 5 };
-    });
-    const max = Math.max(...months.map((m) => m.v), 1);
     return (
       <>
         <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
-          <Kpi accent label="Facturé" value={fcfa(billed)} sub={`${inv.length} factures`} />
+          <Kpi accent label="Facturé" value={fcfa(billed)} sub="Sur les 7 derniers mois" />
           <Kpi label="Encaissé" value={fcfa(cashed)} sub={`${Math.round((cashed / billed) * 100)} % du facturé`} />
           <Kpi label="Abonnements" value={fcfa(mrr)} sub="par mois" />
           <Kpi label="Projets en cours" value={S.projects.filter((p) => p.stage < STAGES.length - 1).length} sub={`${newLeads.length} nouvelle${newLeads.length > 1 ? "s" : ""} demande${newLeads.length > 1 ? "s" : ""}`} />
         </div>
-        <div className="mt-5 grid gap-5 [&>*]:min-w-0 @5xl:grid-cols-[1.3fr_1fr]">
-          <Card>
-            <CardHead title="Encaissements des 6 derniers mois" right={<span className="text-[13px] text-nuit/50">FCFA</span>} />
-            <div className="flex h-44 items-end gap-3">
-              {months.map((m) => (
-                <div key={m.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                  <em className="text-[11px] font-semibold not-italic">{m.v ? `${Math.round(m.v / 1000)} k` : ""}</em>
-                  <i className={`es-bar block w-full max-w-11 rounded-t-lg ${m.cur ? "bg-spark" : "bg-violet-100"}`} style={{ height: `${Math.max(4, (m.v / max) * 120)}px` }} />
-                  <span className="text-xs capitalize text-nuit/55">{m.label}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-          <Card>
+        <Card className="mt-5">
             <CardHead title="À surveiller" />
             <div className="space-y-2.5">
               {late.map((i) => <Todo key={i.id} tone="o" icon={<Receipt className="h-5 w-5" />} title={`${i.id} en retard`} sub={`${user(i.client).company} · ${fcfa(i.amount)}`} action={<button className={`btn-ghost ${SM}`} onClick={() => toast(`Relance envoyée à ${user(i.client).company}`)}>Relancer</button>} />)}
@@ -669,8 +671,7 @@ export function ClientSpace() {
               {newLeads.map((l) => <Todo key={l.id} tone="g" icon={<Inbox className="h-5 w-5" />} title={`Nouvelle demande : ${l.name}`} sub={l.company || l.msg} action={<button className={`btn-ghost ${SM}`} onClick={() => go("demandes")}>Voir</button>} />)}
               {!late.length && !pendingQ.length && !newLeads.length && <Empty>Tout est à jour.</Empty>}
             </div>
-          </Card>
-        </div>
+        </Card>
       </>
     );
   }
@@ -774,12 +775,12 @@ export function ClientSpace() {
 
   return (
     <div ref={top} className="scroll-mt-24">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-nuit px-4 py-2.5 text-[13px] text-white/75">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-nuit/60 px-4 py-2.5 text-[13px] text-white/85 ring-1 ring-white/15">
         <span>Démonstration : personnes et projets inventés, rien n&apos;est envoyé.</span>
         <button onClick={reset} className="inline-flex items-center gap-1.5 font-semibold text-spark hover:underline"><RotateCcw className="h-3.5 w-3.5" /> Remettre à zéro</button>
       </div>
-      <div className="cut cut-lg overflow-hidden rounded-3xl bg-lavande/50 ring-1 ring-violet-100 lg:grid lg:grid-cols-[230px_1fr]">
-        <aside className="bg-nuit p-3 text-white/80 lg:flex lg:flex-col lg:p-4">
+      <div className={`grid gap-3 [&>*]:min-w-0 lg:grid-cols-[230px_minmax(0,1fr)] ${section === "dash" ? "xl:grid-cols-[230px_minmax(0,1fr)_250px]" : ""}`}>
+        <aside className="verre-panneau verre-menu self-start p-3 text-white/80 lg:flex lg:flex-col lg:p-4">
           <div className="mb-4 flex items-center justify-center rounded-xl bg-white px-4 py-3">
             <img src="/logo-euliorix-site.png" alt="Euliorix" width={1729} height={418} className="h-8 w-auto" />
           </div>
@@ -811,7 +812,7 @@ export function ClientSpace() {
             <button onClick={() => { update((s) => { s.session = null; }); setView("dash"); }} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-spark hover:text-nuit"><LogOut className="h-3.5 w-3.5" /> Changer de compte</button>
           </div>
         </aside>
-        <div className="@container min-w-0 p-4 sm:p-7">
+        <div className="verre verre-panneau verre-centre @container p-4 sm:p-7">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             {section === "projet" && (
               <button onClick={() => go("projets")} aria-label="Retour aux projets" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white ring-1 ring-violet-100 hover:bg-lavande"><ArrowLeft className="h-4 w-4" /></button>
@@ -821,6 +822,11 @@ export function ClientSpace() {
           </div>
           <div key={view} className="es-view">{content}</div>
         </div>
+        {section === "dash" && (
+          <aside aria-label="En un coup d'œil" className="verre-cote grid gap-3 sm:grid-cols-3 lg:col-start-2 xl:col-start-3 xl:row-start-1 xl:flex xl:flex-col xl:self-start">
+            <Widgets key={me.id} {...widgets()} />
+          </aside>
+        )}
       </div>
 
       {modal && ModalLayer({ modal, close: () => setModal(null) })}
@@ -966,11 +972,11 @@ export function ClientSpace() {
       );
     }
     return (
-      <div className="es-fade fixed inset-0 z-[60] grid place-items-center bg-nuit/55 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-        <div role="dialog" aria-modal="true" aria-label={title} className="es-pop max-h-[90vh] w-full max-w-lg overflow-auto rounded-3xl bg-white shadow-2xl">
+      <div className="es-fade verre-voile fixed inset-0 z-[60] grid place-items-center p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <div role="dialog" aria-modal="true" aria-label={title} className="verre verre-fenetre max-h-[90vh] w-full max-w-lg overflow-auto rounded-3xl">
           <div className="flex items-center justify-between gap-4 px-6 pt-5">
             <h3 className="font-display text-lg font-bold">{title}</h3>
-            <button onClick={close} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-lg bg-lavande hover:bg-violet-100"><X className="h-4 w-4" /></button>
+            <button onClick={close} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-xl bg-lavande transition-colors hover:bg-violet-100"><X className="h-4 w-4" /></button>
           </div>
           <div className="px-6 pb-6 pt-4">{body}</div>
         </div>
@@ -1072,10 +1078,10 @@ function ConfirmDialog({ msg, ok, onYes, onNo }: { msg: string; ok: string; onYe
     return () => window.removeEventListener("keydown", k);
   }, [onNo]);
   return (
-    <div className="es-fade fixed inset-0 z-[80] grid place-items-center bg-nuit/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onNo()}>
-      <div role="alertdialog" aria-modal="true" aria-label={msg} className="es-pop w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+    <div className="es-fade verre-voile fixed inset-0 z-[80] grid place-items-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onNo()}>
+      <div role="alertdialog" aria-modal="true" aria-label={msg} className="verre verre-fenetre w-full max-w-sm rounded-3xl p-6">
         <div className="flex items-start gap-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-lavande text-violet">
+          <span className="verre-icone flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
             <RotateCcw className="h-5 w-5" />
           </span>
           <div>

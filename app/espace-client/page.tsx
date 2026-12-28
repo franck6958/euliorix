@@ -61,8 +61,8 @@ export default function EspaceClientPage() {
             title="Pas encore client ? Faites un tour"
             intro="Voici à quoi ressemble un espace en cours de projet. Entrez comme client, ou regardez ce que l'équipe voit de son côté. Les personnes et les projets sont inventés."
           />
-          <LazyDemo />
         </div>
+        <div className="mx-auto max-w-[1440px]"><LazyDemo /></div>
       </section>
 
       <CtaBanner title="Prêt à démarrer votre projet ?" text="Créez votre espace en une minute, ou parlons d'abord de votre idée." />

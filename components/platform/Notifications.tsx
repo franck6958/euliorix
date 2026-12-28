@@ -182,7 +182,7 @@ export function NotificationBell({ n, onOpen }: { n: ReturnType<typeof useNotifi
 
       {open && pos && createPortal(
         <div ref={panel} role="dialog" aria-label="Notifications" style={pos}
-          className="es-pop fixed z-[70] flex flex-col overflow-hidden rounded-2xl bg-white text-nuit shadow-2xl ring-1 ring-violet-100">
+          className="verre verre-fenetre fixed z-[70] flex flex-col overflow-hidden rounded-2xl">
           <div className="flex items-center gap-2 border-b border-violet-100 px-4 py-3">
             <h3 className="flex-1 font-display text-[15px] font-bold">Notifications{n.total > 0 && <span className="ml-2 rounded-full bg-spark/20 px-2 py-0.5 text-[11px] text-[#8a5300]">{n.total} nouvelle{n.total > 1 ? "s" : ""}</span>}</h3>
             <button onClick={n.toggleSound} title={n.sound ? "Couper le son" : "Activer le son"} aria-label={n.sound ? "Couper le son" : "Activer le son"}

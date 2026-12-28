@@ -124,6 +124,9 @@ export function Snow() {
         ctx.restore();
       }
       if (again) byDepth();
+      // Rien ne tombe devant la démonstration : ses chiffres restent lisibles.
+      const demo = document.querySelector(".es-scene-demo")?.getBoundingClientRect();
+      if (demo && demo.top < h && demo.bottom > 0) ctx.clearRect(demo.left, demo.top, demo.width, demo.height);
       raf = requestAnimationFrame(frame);
     };
 

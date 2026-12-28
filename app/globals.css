@@ -657,6 +657,7 @@
 /* ===== Espace connecté : style « verre » aux couleurs de la charte ===== */
 /* Pas de « isolation » ici : les fenêtres doivent passer devant l'en-tête du site. */
 .es-scene { position: relative; overflow: hidden; min-height: 100vh; background: linear-gradient(125deg, #2b0f35 0%, #5f1d6d 48%, #3e1248 100%); }
+.es-scene-demo { min-height: 480px; border-radius: 2rem; }
 .es-decor { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .es-decor::after { content: ""; position: absolute; inset: 0; background: url("/motif.svg") center / 260px; opacity: .1; }
 .es-decor i { position: absolute; border-radius: 9999px; filter: blur(70px); }
@@ -706,7 +707,21 @@
 @keyframes verre-trait { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes verre-anneau { from { stroke-dasharray: 0 100; } }
 
+/* Fenêtres : même verre, posé sur la page floutée. Une lueur violette et une orange y passent en fond. */
+.verre-voile { background: rgba(20,7,26,.62); }
+@media (min-width: 1024px) { .verre-voile { backdrop-filter: blur(7px); } }
+@media screen {
+  .verre-fenetre { background: radial-gradient(75% 60% at 0% 0%, rgba(161,63,184,.5), transparent 70%), radial-gradient(60% 55% at 100% 100%, rgba(255,157,0,.2), transparent 70%), linear-gradient(160deg, #361541, #1d0c23); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 1px 0 rgba(255,255,255,.26), 0 40px 80px -30px rgba(10,2,14,.9); animation: verre-fenetre .45s cubic-bezier(.2,.8,.2,1) both; }
+}
+@keyframes verre-fenetre { from { opacity: 0; filter: blur(14px); transform: translateY(18px) scale(.95); } to { opacity: 1; filter: none; transform: none; } }
+.verre-icone { --halo: rgba(255,157,0,.45); background: rgba(255,157,0,.17); color: var(--color-spark); box-shadow: inset 0 0 0 1px rgba(255,157,0,.35); animation: verre-icone .6s cubic-bezier(.3,1.6,.5,1) .15s backwards, verre-halo 1.3s ease-out .6s 2; }
+.verre-icone-rouge { --halo: rgba(255,95,95,.5); background: rgba(255,95,95,.17); color: #ffb0b0; box-shadow: inset 0 0 0 1px rgba(255,130,130,.4); }
+@keyframes verre-icone { from { opacity: 0; transform: scale(.4) rotate(-25deg); } }
+@keyframes verre-halo { from { outline: 0 solid var(--halo); } to { outline: 16px solid transparent; } }
+
 /* Mêmes composants, couleurs inversées pour rester lisibles sur le verre sombre */
+/* À l'écran seulement : un devis imprimé reste en noir sur blanc. */
+@media screen {
 .verre {
   --color-nuit: #fff; --color-lavande: rgba(255,255,255,.1);
   --color-violet: #e2c2ea; --color-violet-900: #f0dcf4; --color-violet-500: #cfa3da; --color-violet-300: rgba(255,255,255,.34); --color-violet-100: rgba(255,255,255,.16);
@@ -731,7 +746,20 @@
 .verre .text-\[\#128C7E\] { color: #7fe6d6; }
 .verre .field { background-color: rgba(12,3,16,.4); }
 .verre option { background-color: #2a1033; color: #fff; }
+/* Le reçu reste un papier blanc, même dans une fenêtre sombre */
+.verre .receipt {
+  --color-nuit: #1a0b1f; --color-lavande: #f6f1f7;
+  --color-violet: #5f1d6d; --color-violet-900: #3e1248; --color-violet-500: #8a4a98; --color-violet-300: #b98bc3; --color-violet-100: #e6d6ea;
+  --color-emerald-50: #ecfdf5; --color-emerald-100: #d0fae5; --color-emerald-200: #a4f4cf; --color-emerald-700: #007a55;
+  color: #1a0b1f; color-scheme: light;
+}
+.verre .receipt, .verre .receipt .bg-white { background-color: #fff; }
+.verre .receipt .bg-nuit { background-color: #1a0b1f; }
+.verre .receipt .bg-violet { background-color: #5f1d6d; }
+.verre .receipt .text-emerald-600 { color: #009966; }
+.verre .receipt .text-\[\#c77700\] { color: #c77700; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau { animation: none !important; }
+  .es-decor i, .verre-menu, .verre-centre, .verre-cote > *, .verre .es-view, .verre .es-pop, .verre-trait, .verre-aire, .verre-point, .verre-anneau, .verre-fenetre, .verre-icone { animation: none !important; }
   .verre-carte, .verre-kpi, .verre-menu, .verre-cote { transition: none; }
 }

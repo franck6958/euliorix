@@ -401,13 +401,13 @@ export function ComptaView({
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  // Affichée hors du tableau de bord : elle garde ainsi son fond clair.
+  // Affichée hors du tableau de bord, pour passer devant tout le reste de la page.
   return createPortal(
-    <div className="es-fade fixed inset-0 z-[60] grid place-items-center bg-nuit/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === "Escape" && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="es-pop max-h-[90vh] w-full max-w-lg overflow-auto rounded-3xl bg-white shadow-2xl">
+    <div className="es-fade verre-voile fixed inset-0 z-[60] grid place-items-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="verre verre-fenetre max-h-[90vh] w-full max-w-lg overflow-auto rounded-3xl">
         <div className="flex items-center justify-between gap-4 px-6 pt-5">
           <h3 className="font-display text-lg font-bold">{title}</h3>
-          <button onClick={onClose} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-lg bg-lavande hover:bg-violet-100"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-xl bg-lavande transition-colors hover:bg-violet-100"><X className="h-4 w-4" /></button>
         </div>
         <div className="px-6 pb-6 pt-4">{children}</div>
       </div>

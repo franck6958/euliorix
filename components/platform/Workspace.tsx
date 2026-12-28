@@ -70,11 +70,11 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
   return (
-    <div className="es-fade fixed inset-0 z-[60] grid place-items-center bg-nuit/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="es-pop max-h-[90vh] w-full max-w-lg overflow-auto rounded-3xl bg-white shadow-2xl">
+    <div className="es-fade verre-voile fixed inset-0 z-[60] grid place-items-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="verre verre-fenetre max-h-[90vh] w-full max-w-lg overflow-auto rounded-3xl">
         <div className="flex items-center justify-between gap-4 px-6 pt-5">
           <h3 className="font-display text-lg font-bold">{title}</h3>
-          <button onClick={onClose} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-lg bg-lavande hover:bg-violet-100"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-xl bg-lavande transition-colors hover:bg-violet-100"><X className="h-4 w-4" /></button>
         </div>
         <div className="px-6 pb-6 pt-4">{children}</div>
       </div>
@@ -1439,7 +1439,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
       return (
         <Dialog title="Supprimer définitivement" onClose={close}>
           <div className="flex gap-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600"><Trash2 className="h-5 w-5" /></span>
+            <span className="verre-icone verre-icone-rouge flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"><Trash2 className="h-5 w-5" /></span>
             <div className="text-[15px] text-nuit/75">
               <p>Supprimer définitivement la demande de « {l.name} » ?</p>
               <p className="mt-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-[13px] text-red-700">Ses coordonnées et son message seront effacés. Cette action est irréversible.</p>
@@ -1462,7 +1462,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
       return (
         <Dialog title={m.purge ? "Supprimer définitivement" : "Mettre à la corbeille"} onClose={close}>
           <div className="flex gap-4">
-            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${m.purge ? "bg-red-50 text-red-600" : "bg-lavande text-violet"}`}><Trash2 className="h-5 w-5" /></span>
+            <span className={`verre-icone flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${m.purge ? "verre-icone-rouge" : ""}`}><Trash2 className="h-5 w-5" /></span>
             <div className="text-[15px] text-nuit/75">
               {m.purge ? (
                 <>
@@ -1516,8 +1516,8 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
     }
     if (m.k === "newquote") {
       return (
-        <div className="es-fade fixed inset-0 z-[60] overflow-auto bg-nuit/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-          <div role="dialog" aria-modal="true" aria-label="Nouveau devis" className="es-pop mx-auto my-8 max-w-5xl rounded-3xl bg-lavande p-5 shadow-2xl sm:p-8">
+        <div className="es-fade verre-voile fixed inset-0 z-[60] overflow-auto p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+          <div role="dialog" aria-modal="true" aria-label="Nouveau devis" className="verre verre-fenetre mx-auto my-8 max-w-5xl rounded-3xl p-5 sm:p-8">
             <div className="mb-5 flex items-center justify-between gap-4">
               <h3 className="font-display text-lg font-bold">Devis pour {label(m.client)}</h3>
               <button onClick={close} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white hover:bg-violet-100"><X className="h-4 w-4" /></button>
