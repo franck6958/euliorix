@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import {
-  AlertCircle, AppWindow, ArrowLeft, ArrowRight, Box, Cctv, Check, CheckCircle2, ClipboardList, Globe, LayoutTemplate, Loader2, Megaphone, Palette, Plus,
-  ShieldCheck, ShoppingBag, Smartphone, Sparkles, Store, type LucideIcon,
+  AlertCircle, AppWindow, ArrowLeft, ArrowRight, Box, Cctv, Check, CheckCircle2, ClipboardList, Globe, ImageIcon, ImageOff, LayoutTemplate, Link2, Loader2, Mail,
+  Megaphone, MessageCircle, Palette, PencilLine, ShieldCheck, ShoppingBag, Smartphone, Sparkles, Store, User, Wallet, type LucideIcon,
 } from "lucide-react";
 import { budgets, delays, projectTypes, sectorGroups } from "@/lib/data";
 import { Sparkle } from "@/components/Sparkle";
@@ -12,14 +12,14 @@ import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 type Status = "idle" | "sending" | "sent" | "error";
 type Errors = Partial<Record<"name" | "email" | "phone" | "projectType" | "message" | "consent", string>>;
 
-/** Phrases toutes prêtes : un clic les ajoute au message, pour ceux qui ne savent pas quoi écrire. */
-const IDEAS = [
-  "J'ai déjà un logo.",
-  "Je n'ai pas encore de logo.",
-  "Je veux pouvoir modifier les textes moi-même.",
-  "J'ai besoin du paiement Mobile Money.",
-  "Je n'ai pas encore de nom de domaine.",
-  "Je veux être contacté(e) sur WhatsApp.",
+/** Phrases toutes prêtes : une tuile à toucher ajoute la phrase au message (ou la retire), pour ceux qui ne savent pas quoi écrire. */
+const IDEAS: { title: string; text: string; icon: LucideIcon }[] = [
+  { title: "J'ai un logo", text: "J'ai déjà un logo.", icon: ImageIcon },
+  { title: "Pas encore de logo", text: "Je n'ai pas encore de logo.", icon: ImageOff },
+  { title: "Modifier le site moi-même", text: "Je veux pouvoir modifier les textes moi-même.", icon: PencilLine },
+  { title: "Mobile Money", text: "J'ai besoin du paiement Mobile Money.", icon: Wallet },
+  { title: "Pas de nom de domaine", text: "Je n'ai pas encore de nom de domaine.", icon: Link2 },
+  { title: "Me joindre sur WhatsApp", text: "Je veux être contacté(e) sur WhatsApp.", icon: MessageCircle },
 ];
 
 /** Icône de chaque type de projet, reconnue au début de son nom (les valeurs envoyées restent celles de `projectTypes`). */
@@ -32,9 +32,9 @@ const iconOf = (o: string) => ICONS.find(([k]) => o.startsWith(k))?.[1] ?? Spark
 
 /** Le formulaire tient en 3 courtes étapes, une seule visible à la fois. */
 const STEPS = [
-  { title: "Votre projet", hint: "Touchez simplement la case qui vous correspond." },
-  { title: "Votre idée", hint: "Quelques phrases suffisent. Pas besoin de mots techniques." },
-  { title: "Vous", hint: "Pour savoir à qui répondre." },
+  { title: "Votre projet" },
+  { title: "Votre idée" },
+  { title: "Vous" },
 ] as const;
 /** Étape où se trouve chaque champ obligatoire. */
 const STEP_OF: Record<keyof Errors, number> = { projectType: 0, message: 1, name: 2, phone: 2, email: 2, consent: 2 };
@@ -51,6 +51,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
   const form = useRef<HTMLFormElement>(null);
   const [message, setMessage] = useState(initialMessage);
   const [step, setStep] = useState(0);
+  const [recap, setRecap] = useState<string[]>([]); // choix de l'étape 1, rappelés aux étapes suivantes
 
   const defaultType =
     initialOffer === "E-commerce" ? "Boutique en ligne" : initialOffer === "Site dynamique" ? "Site dynamique" : initialOffer === "One Page" ? "Site web vitrine"
@@ -75,6 +76,8 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
 
   /** Affiche une étape et remonte en haut du formulaire. */
   function goTo(n: number, focus?: string) {
+    const d = read();
+    setRecap([d.projectType, d.budget, d.delay].filter(Boolean).map((v) => v.replace(/ \(.*\)$/, "")));
     setStep(n);
     if (n !== 2) setCaptcha(null); // la case anti-robot n'existe qu'à la dernière étape
     requestAnimationFrame(() => {
@@ -132,8 +135,16 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
   // Dès qu'un champ est corrigé, son message d'erreur disparaît.
   const clear = (k: keyof Errors) => errors[k] && setErrors((p) => ({ ...p, [k]: undefined }));
 
-  function addIdea(t: string) {
-    setMessage((m) => (m.includes(t) ? m : `${m.trim()}${m.trim() ? "\n" : ""}${t}`));
+  function toggleIdea(t: string) {
+    // Les deux premières phrases (logo ou pas de logo) se remplacent l'une l'autre.
+    const logo = IDEAS.slice(0, 2).map((x) => x.text);
+    const other = logo.includes(t) ? logo.find((x) => x !== t) : undefined;
+    const without = (m: string, x?: string) => (x && m.includes(x) ? m.replace(x, "").replace(/\n{2,}/g, "\n").trim() : m);
+    setMessage((m) => {
+      if (m.includes(t)) return without(m, t);
+      const rest = without(m, other).trim();
+      return `${rest}${rest ? "\n" : ""}${t}`;
+    });
     clear("message");
   }
 
@@ -177,7 +188,13 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
       </ol>
 
       <div className="mt-7">
-        {step > 0 && <p className="mb-5 text-[14px] text-nuit/60">{STEPS[step].hint}</p>}
+        {step > 0 && recap.length > 0 && (
+          <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-violet-100 bg-white px-3.5 py-2.5 text-[13px]">
+            <Check aria-hidden className="h-4 w-4 shrink-0 text-spark" strokeWidth={3} />
+            <span className="min-w-0 flex-1 font-medium">{recap.join(" · ")}</span>
+            <button type="button" onClick={() => goTo(0)} className="font-semibold text-violet underline-offset-2 hover:underline">Modifier</button>
+          </div>
+        )}
 
         {nErr > 0 && (
           <p role="alert" className="mb-5 flex items-start gap-2.5 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
@@ -195,26 +212,28 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
 
         {/* Étape 2 : l'idée */}
         <div hidden={step !== 1}>
-          <Field id="message" label="Parlez-nous de votre projet" error={errors.message}>
+          <Field id="message" label="Parlez-nous de votre projet" help="Quelques phrases suffisent, sans mots techniques." error={errors.message}>
             <textarea
               id="message"
               name="message"
               maxLength={3000}
-              rows={5}
+              rows={4}
               value={message}
               onChange={(e) => { setMessage(e.target.value); clear("message"); }}
               className={`${fieldCls(errors.message)} resize-y`}
               placeholder="Exemple : je tiens un restaurant à Douala et je veux que mes clients voient le menu et réservent une table."
             />
           </Field>
-          <p className="mt-3 text-[13px] font-semibold text-nuit/60">Vous ne savez pas quoi écrire ? Touchez une phrase pour l&apos;ajouter :</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {IDEAS.map((t) => {
-              const used = message.includes(t);
+          <p className="mb-2 mt-5 font-display text-[15px] font-semibold text-violet">Touchez ce qui vous correspond <span className="font-sans text-[13px] font-normal text-nuit/45">(facultatif)</span></p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {IDEAS.map(({ title, text, icon: I }) => {
+              const on = message.includes(text);
               return (
-                <button key={t} type="button" onClick={() => addIdea(t)} disabled={used}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors ${used ? "bg-violet text-white" : "bg-lavande text-violet hover:bg-violet-100"}`}>
-                  {used ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {t}
+                <button key={text} type="button" aria-pressed={on} title={text} onClick={() => toggleIdea(text)}
+                  className={`group flex min-h-14 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-semibold leading-tight sm:text-[13.5px] ${tileCls(on)}`}>
+                  <I aria-hidden className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" strokeWidth={1.75} />
+                  <span className="min-w-0 flex-1">{title}</span>
+                  {on && <CheckDot />}
                 </button>
               );
             })}
@@ -223,16 +242,16 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
 
         {/* Étape 3 : les coordonnées, puis l'envoi */}
         <div hidden={step !== 2}>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field id="name" label="Votre nom" error={errors.name}>
-              <input id="name" name="name" maxLength={100} autoComplete="name" onInput={() => clear("name")} className={fieldCls(errors.name)} placeholder="Exemple : Jeanne Mbarga" />
+              <WithIcon icon={User}><input id="name" name="name" maxLength={100} autoComplete="name" onInput={() => clear("name")} className={`${fieldCls(errors.name)} !pl-12`} placeholder="Exemple : Jeanne Mbarga" /></WithIcon>
             </Field>
             <Field id="phone" label="Votre numéro WhatsApp" help="C'est le plus rapide pour vous répondre." error={errors.phone}>
-              <input id="phone" name="phone" type="tel" inputMode="tel" maxLength={30} autoComplete="tel" onInput={() => clear("phone")} className={fieldCls(errors.phone)} placeholder="Exemple : 6 59 71 56 81" />
+              <WithIcon icon={MessageCircle}><input id="phone" name="phone" type="tel" inputMode="tel" maxLength={30} autoComplete="tel" onInput={() => clear("phone")} className={`${fieldCls(errors.phone)} !pl-12`} placeholder="Exemple : 6 59 71 56 81" /></WithIcon>
             </Field>
             <div className="sm:col-span-2">
               <Field id="email" label="Votre adresse e-mail" help="Nous y envoyons le devis." error={errors.email}>
-                <input id="email" name="email" type="email" inputMode="email" maxLength={150} autoComplete="email" autoCapitalize="none" onInput={() => clear("email")} className={fieldCls(errors.email)} placeholder="Exemple : jeanne@gmail.com" />
+                <WithIcon icon={Mail}><input id="email" name="email" type="email" inputMode="email" maxLength={150} autoComplete="email" autoCapitalize="none" onInput={() => clear("email")} className={`${fieldCls(errors.email)} !pl-12`} placeholder="Exemple : jeanne@gmail.com" /></WithIcon>
               </Field>
             </div>
           </div>
@@ -246,10 +265,10 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
       </div>
 
       {last ? (
-        <div className="mt-7 space-y-4 sm:rounded-2xl sm:bg-lavande/60 sm:p-6">
+        <div className="mt-5 space-y-4">
           <div data-field="consent">
-            <label className="flex cursor-pointer gap-3 text-sm leading-relaxed text-nuit/80">
-              <input type="checkbox" name="consent" value="oui" onChange={() => clear("consent")} className="mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-violet" />
+            <label className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 bg-white px-4 py-3 text-[13.5px] leading-snug transition-colors has-[:checked]:border-spark ${errors.consent ? "border-red-300" : "border-violet-100 hover:border-violet-300"}`}>
+              <input type="checkbox" name="consent" value="oui" onChange={() => clear("consent")} className="h-6 w-6 shrink-0 cursor-pointer accent-spark" />
               <span>
                 J&apos;accepte qu&apos;Euliorix utilise ces informations uniquement pour répondre à ma demande.{" "}
                 <Link href="/confidentialite" className="font-semibold text-violet underline underline-offset-2">En savoir plus</Link>
@@ -290,6 +309,17 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
   );
 }
 
+/** Case à toucher : violet plein et contour orange quand elle est choisie. */
+const tileCls = (on: boolean, error?: string) =>
+  `cursor-pointer border-2 bg-white transition-all duration-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet/40 ${on ? "!border-spark !bg-[#8A35A0] font-semibold !text-white shadow-lg shadow-violet/30" : error ? "border-red-300 hover:border-violet-300" : "border-violet-100 hover:border-violet-300"}`;
+const CheckDot = ({ className = "" }: { className?: string }) => (
+  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-spark text-nuit ${className}`}><Check className="h-3 w-3" strokeWidth={3.5} /></span>
+);
+/** Champ avec une icône à gauche. */
+const WithIcon = ({ icon: I, children }: { icon: LucideIcon; children: React.ReactNode }) => (
+  <span className="relative block"><I aria-hidden className="pointer-events-none absolute left-4 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-violet" strokeWidth={1.75} />{children}</span>
+);
+
 const fieldCls = (err?: string) => `field !py-3.5 !text-base ${err ? "!border-red-400 !bg-red-50/40" : ""}`;
 
 function Field({ id, label, help, error, children }: { id: string; label: string; help?: string; error?: string; children: React.ReactNode }) {
@@ -320,7 +350,7 @@ function Choices({ name, label, options, defaultValue = "", optional, compact, e
       <div className={`grid gap-2 ${compact ?? "grid-cols-3 sm:grid-cols-4"}`}>
         {options.map((o) => {
           const on = val === o;
-          const tone = `border-2 bg-white cursor-pointer transition-all duration-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet/40 ${on ? "!border-spark !bg-[#8A35A0] font-semibold !text-white shadow-lg shadow-violet/30" : error ? "border-red-300 hover:border-violet-300" : "border-violet-100 hover:border-violet-300"}`;
+          const tone = tileCls(on, error);
           const input = <input type="radio" name={name} value={o} checked={on} onChange={() => { setVal(o); onPick?.(); }} className="sr-only" />;
           if (compact) {
             return (
@@ -339,7 +369,7 @@ function Choices({ name, label, options, defaultValue = "", optional, compact, e
               <I aria-hidden className={`shrink-0 transition-transform duration-200 group-hover:scale-110 ${wide ? "h-5 w-5" : "mb-1.5 h-6 w-6"}`} strokeWidth={1.75} />
               <span className="max-w-full text-[12px] font-semibold leading-tight sm:text-[13.5px]" lang="fr">{title.replace("Vidéosurveillance", "Vidéo\u00ADsurveillance").replace("Communication", "Communi\u00ADcation")}</span>
               {detail && <span className="mt-0.5 hidden text-[11.5px] leading-tight opacity-65 sm:block">{detail}</span>}
-              {on && <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-spark text-nuit"><Check className="h-3 w-3" strokeWidth={3.5} /></span>}
+              {on && <CheckDot className="absolute right-1.5 top-1.5" />}
             </label>
           );
         })}
