@@ -4,7 +4,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { all, now, one, run, todayISO, uid } from "./db";
 import { notifyTeam, notifyUser } from "./notify";
-import { STAGES, fcfa } from "./platform";
+import { STAGES, fcfa, quoteExpired } from "./platform";
 import { site } from "./data";
 
 export type Kind = "facture_retard" | "facture_echeance" | "devis_attente" | "validation_attente" | "suivi_livraison";
@@ -61,10 +61,12 @@ async function findReasons(): Promise<Reason[]> {
   }
 
   // Devis envoyés mais pas signés depuis 5 jours (rappel tous les 10 jours).
-  const quotes = await all<{ id: string; number: string; client_id: string; created_at: string }>("select id, number, client_id, created_at from quotes where status = 'a_signer'");
+  const quotes = await all<{ id: string; number: string; client_id: string; status: string; sent_at: string | null; created_at: string }>("select id, number, client_id, status, sent_at, created_at from quotes where status = 'a_signer'");
   for (const q of quotes) {
-    const d = daysSince(q.created_at);
-    if (d >= 5) add(q.client_id, "devis_attente", q.id, 10, [`Devis ${q.number}`, `Envoyé le ${frDate(q.created_at)}, il y a ${d} jours`, "Il se signe en ligne depuis l'espace client"], { ref: q.number, days: d });
+    if (quoteExpired(q)) continue; // plus signable : inutile de relancer le client
+    const sent = q.sent_at || q.created_at;
+    const d = daysSince(sent);
+    if (d >= 5) add(q.client_id, "devis_attente", q.id, 10, [`Devis ${q.number}`, `Envoyé le ${frDate(sent)}, il y a ${d} jours`, "Il se signe en ligne depuis l'espace client"], { ref: q.number, days: d });
   }
 
   // Éléments de projet à valider depuis 4 jours (rappel toutes les semaines).

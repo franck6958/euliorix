@@ -134,8 +134,22 @@ export function quoteLines(cart: Cart, catalog: Item[]): QuoteLine[] {
     .filter(([, q]) => q)
     .flatMap(([id, q]) => {
       const it = catalog.find((x) => x.id === id);
-      return it ? [{ id, name: it.name, q, price: it.price, unit: it.unit, from: !!it.from, base: !!it.base, days: it.days ?? 14 }] : [];
+      return it ? [{ id, name: it.name, q, price: it.price, unit: it.unit, from: !!it.from, base: !!it.base, days: it.days ?? 0 }] : [];
     });
+}
+/** Durée de validité d'un devis, à partir de son envoi au client. */
+export const QUOTE_VALID_DAYS = 30;
+export const quoteDeadline = (q: { sent_at?: string | null; created_at: string }) => new Date(Date.parse(q.sent_at || q.created_at) + QUOTE_VALID_DAYS * 864e5).toISOString();
+export const quoteExpired = (q: { status: string; sent_at?: string | null; created_at: string }) => q.status === "a_signer" && quoteDeadline(q) < new Date().toISOString();
+
+/** Ce qu'un devis signé déclenche : acompte (moitié + 1er mois d'abonnement), solde, délai et prestation principale. */
+export function quotePlan(lines: { name?: string; price: number; q: number; unit: Unit; base?: boolean; days?: number }[]) {
+  const { once, month, deposit } = linesTotals(lines);
+  const work = lines.filter((l) => l.unit !== "mois");
+  const main = (work.find((l) => l.base) ?? work[0])?.name ?? "";
+  // Les options sans délai propre (0) n'allongent pas celui de la prestation principale.
+  const days = Math.max(0, ...work.map((l) => Number(l.days) || 0)) || 14;
+  return { once, month, main, days, first: deposit + month, balance: once - deposit };
 }
 export function linesTotals(lines: { price: number; q: number; unit: Unit; from?: boolean }[]) {
   let once = 0;

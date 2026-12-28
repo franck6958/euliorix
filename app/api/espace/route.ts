@@ -3,7 +3,8 @@ import type { InValue } from "@libsql/client";
 import { currentUser, mfaPending, type Profile } from "@/lib/auth";
 import { afterAction } from "@/lib/notify";
 import { aiEnabled, maybeScan, scan, sendDraft } from "@/lib/assistant";
-import { STAGES } from "@/lib/platform";
+import { createBalance, depositMissing } from "@/lib/billing";
+import { QUOTE_VALID_DAYS, STAGES, linesTotals, quoteExpired, quotePlan, type QuoteLine as FullLine } from "@/lib/platform";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
 import { ACCOUNTS, isCategory, type LedgerKind } from "@/lib/compta";
 import { guard, readJson, tooMany } from "@/lib/security";
@@ -140,10 +141,19 @@ function checkLines(lines: unknown): QuoteLine[] {
     return {
       id: txt(l.id, 80), name, price, q: qty(l.q),
       unit: UNITS.includes(String(l.unit)) ? String(l.unit) : "fixe",
-      from: l.from === true, base: l.base === true,
-      days: Math.min(365, Math.max(1, Math.round(Number(l.days)) || 14)),
+      base: l.base === true,
+      days: Math.min(365, Math.max(0, Math.round(Number(l.days)) || 0)),
     };
   });
+}
+
+/** Devis prêt à être envoyé au client : prix fermes (plus de « à partir de ») et montants payables. */
+function firmLines(lines: unknown) {
+  const out = checkLines(lines).map((l) => ({ ...l, from: false }));
+  const t = linesTotals(out as FullLine[]);
+  if (t.once + t.month <= 0) throw new Refus("Indiquez un prix sur au moins une ligne.");
+  if ((t.once > 0 && t.once < 1000) || (t.month > 0 && t.month < MIN_PAYMENT)) throw new Refus("Le total du devis est trop faible pour être facturé.");
+  return JSON.stringify(out);
 }
 
 /**
@@ -159,7 +169,7 @@ function catalogLines(lines: unknown): QuoteLine[] {
     const it = catalog.find((x) => x.id === String(l.id));
     if (!it || seen.has(it.id)) throw new Refus("Élément inconnu dans la demande");
     seen.add(it.id);
-    return { id: it.id, name: it.name, price: it.price, q: it.qty ? qty(l.q) : 1, unit: it.unit, from: !!it.from, base: !!it.base, days: it.days ?? 14 };
+    return { id: it.id, name: it.name, price: it.price, q: it.qty ? qty(l.q) : 1, unit: it.unit, from: !!it.from, base: !!it.base, days: it.days ?? 0 };
   });
 }
 
@@ -175,9 +185,24 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
   async "project.stage"(me, b) {
     needTeam(me);
     const stage = Math.min(STAGE_NAMES.length - 1, Math.max(0, Math.round(Number(b.stage))));
-    const r = await run("update projects set stage = ? where id = ?", [stage, String(b.id)]);
-    if (!r.rowsAffected) throw new Refus("Projet introuvable");
-    await event(String(b.id), `Étape « ${STAGE_NAMES[stage]} » commencée`);
+    if (!Number.isFinite(stage)) throw new Refus("Étape invalide");
+    const p = await one<{ id: string; stage: number }>("select id, stage from projects where id = ?", [String(b.id)]);
+    if (!p) throw new Refus("Projet introuvable");
+    if (stage > Number(p.stage) && (await depositMissing(p.id))) throw new Refus("L'acompte n'est pas encore reçu : le projet ne peut pas avancer.");
+    // À la mise en ligne, le solde du devis est facturé (avant de changer d'étape : en cas d'erreur, on peut recommencer).
+    const live = STAGE_NAMES.indexOf("Mise en ligne");
+    const balance = stage >= live && Number(p.stage) < live ? await createBalance(p.id, true) : undefined;
+    const r = await run("update projects set stage = ? where id = ? and stage = ?", [stage, p.id, p.stage]);
+    if (!r.rowsAffected) throw new Refus("L'étape vient d'être modifiée. Actualisez la page.");
+    await event(p.id, `Étape « ${STAGE_NAMES[stage]} » commencée`);
+    return { balance };
+  },
+  // Solde d'un projet déjà en ligne qui n'a pas été facturé automatiquement.
+  async "project.balance"(me, b) {
+    needTeam(me);
+    const r = await createBalance(String(b.id), false);
+    if (r === "existe") throw new Refus("La facture de solde existe déjà.");
+    if (r === "aucune") throw new Refus("Aucun solde à facturer : ce projet n'est pas relié à un devis signé.");
   },
   async "project.event"(me, b) {
     needTeam(me);
@@ -358,53 +383,63 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
   },
   async "quote.create"(me, b) {
     needTeam(me);
-    const lines = checkLines(b.lines);
+    const lines = firmLines(b.lines);
     if (!(await one("select id from profiles where id = ?", [String(b.client)]))) throw new Refus("Client introuvable");
     const number = await nextNumber("DEV");
-    await run("insert into quotes(id, number, client_id, status, lines, created_at) values (?,?,?,?,?,?)", [uid(), number, String(b.client), "a_signer", JSON.stringify(lines), now()]);
+    await run("insert into quotes(id, number, client_id, status, lines, created_at, sent_at) values (?,?,?,?,?,?,?)", [uid(), number, String(b.client), "a_signer", lines, now(), now()]);
+  },
+  // Prépare une demande, ou modifie et renvoie un devis pas encore signé (prix ajusté, devis expiré ou refusé).
+  async "quote.revise"(me, b) {
+    needTeam(me);
+    const r = await run("update quotes set lines = ?, status = 'a_signer', sent_at = ?, note = '' where id = ? and status <> 'signe'", [firmLines(b.lines), now(), String(b.id)]);
+    if (!r.rowsAffected) throw new Refus("Devis introuvable ou déjà signé");
   },
   async "quote.status"(me, b) {
     needTeam(me);
-    const status = ["a_signer", "refuse"].includes(String(b.status)) ? String(b.status) : null;
-    if (!status) throw new Refus("Statut invalide");
-    await run("update quotes set status = ? where id = ?", [status, String(b.id)]);
+    if (b.status !== "refuse") throw new Refus("Statut invalide");
+    const r = await run("update quotes set status = 'refuse' where id = ? and status = 'demande'", [String(b.id)]);
+    if (!r.rowsAffected) throw new Refus("Cette demande a déjà été traitée");
+  },
+  // Le client ne donne pas suite à un devis envoyé.
+  async "quote.decline"(me, b) {
+    const r = await run("update quotes set status = 'refuse', note = ? where id = ? and client_id = ? and status = 'a_signer'", [txt(b.reason, 300), String(b.id), me.id]);
+    if (!r.rowsAffected) throw new Refus("Devis introuvable ou déjà traité");
   },
   async "quote.sign"(me, b) {
     const signer = txt(b.signer, 100);
     if (signer.length < 2) throw new Refus("Signature manquante");
-    const q = await one<{ id: string; number: string; client_id: string; lines: string }>(
-      "select id, number, client_id, lines from quotes where id = ? and client_id = ? and status = 'a_signer'",
+    const q = await one<{ id: string; number: string; client_id: string; lines: string; status: string; sent_at: string | null; created_at: string }>(
+      "select id, number, client_id, lines, status, sent_at, created_at from quotes where id = ? and client_id = ? and status = 'a_signer'",
       [String(b.id), me.id],
     );
     if (!q) throw new Refus("Devis introuvable ou déjà signé");
 
-    let once = 0, month = 0, days = 14, main: string | null = null;
-    for (const l of JSON.parse(q.lines) as QuoteLine[]) {
-      const amount = Math.round(Number(l.price) || 0) * (Number(l.q) || 1);
-      if (l.unit === "mois") month += amount;
-      else {
-        once += amount;
-        if (main === null || l.base) main = String(l.name ?? "");
-        days = Math.max(days, Number(l.days) || 14);
-      }
-    }
+    if (quoteExpired(q)) throw new Refus(`Ce devis a dépassé ses ${QUOTE_VALID_DAYS} jours de validité. Demandez-nous de le renouveler.`);
+    // Le client signe la version qu'il a sous les yeux : si l'équipe l'a modifiée entre-temps, il doit la relire.
+    if (String(b.sent ?? "") !== (q.sent_at ?? "")) throw new Refus("Ce devis vient d'être modifié. Actualisez la page et relisez-le avant de signer.");
 
-    // Le statut ne change que s'il est encore « à signer » : protège contre une double signature.
-    const signed = await run("update quotes set status = 'signe', signer = ?, signed_at = ? where id = ? and status = 'a_signer'", [signer, now(), q.id]);
-    if (!signed.rowsAffected) throw new Refus("Devis déjà signé");
-
-    if (once > 0) {
-      const company = me.company || me.full_name || me.email || me.phone;
-      const pid = uid();
-      await run("insert into projects(id, client_id, name, start_date, eta, created_at) values (?,?,?,?,?,?)", [pid, q.client_id, `${main} · ${company}`, todayISO(), addDays(days), now()]);
-      await event(pid, `Devis ${q.number} signé en ligne`);
-      await run("update quotes set project_id = ? where id = ?", [pid, q.id]);
-    }
-    const amount = Math.floor(once / 2) + month;
-    if (amount > 0) {
-      const label = once > 0 ? `Acompte 50 % · ${main}${month > 0 ? " + 1er mois" : ""}` : "Abonnement · 1er mois";
-      await run("insert into invoices(id, number, client_id, quote_id, label, amount, due, created_at) values (?,?,?,?,?,?,?,?)", [uid(), await nextNumber("FAC"), q.client_id, q.id, label, amount, addDays(7), now()]);
-    }
+    const plan = quotePlan(JSON.parse(q.lines) as FullLine[]);
+    const company = me.company || me.full_name || me.email || me.phone;
+    const pid = plan.once > 0 ? uid() : null;
+    const invoice = plan.first > 0 ? await nextNumber("FAC") : null;
+    const at = now(), sig = uid();
+    // Tout ou rien : signature, projet et facture d'acompte sont enregistrés ensemble. La signature ne passe que si le devis
+    // est encore « à signer » dans cette version ; la suite ne s'écrit que si c'est bien cette signature qui est passée.
+    const mine = "exists (select 1 from quotes where id = ? and note = ?)";
+    const res = await db().batch([
+      { sql: "update quotes set status = 'signe', signer = ?, signed_at = ?, project_id = ?, note = ? where id = ? and status = 'a_signer' and coalesce(sent_at, '') = ?", args: [signer, at, pid, sig, q.id, q.sent_at ?? ""] },
+      ...(pid ? [
+        // Pas de date de livraison avant l'acompte : elle est calculée quand il est reçu.
+        { sql: `insert into projects(id, client_id, name, start_date, eta, created_at) select ?,?,?,?,null,? where ${mine}`, args: [pid, q.client_id, `${plan.main} · ${company}`, todayISO(), at, q.id, sig] },
+        { sql: `insert into project_events(id, project_id, body, created_at) select ?,?,?,? where ${mine}`, args: [uid(), pid, `Devis ${q.number} signé en ligne`, at, q.id, sig] },
+      ] : []),
+      ...(invoice ? [{
+        sql: `insert into invoices(id, number, client_id, quote_id, kind, label, amount, due, created_at) select ?,?,?,?,'acompte',?,?,?,? where ${mine}`,
+        args: [uid(), invoice, q.client_id, q.id, plan.once > 0 ? `Acompte 50 % · ${plan.main}${plan.month > 0 ? " + 1er mois" : ""}` : "Abonnement · 1er mois", plan.first, addDays(7), at, q.id, sig],
+      }] : []),
+      { sql: "update quotes set note = '' where id = ? and note = ?", args: [q.id, sig] },
+    ], "write");
+    if (!res[0].rowsAffected) throw new Refus("Ce devis vient d'être modifié ou signé. Actualisez la page.");
   },
 
   /* ----- Factures (équipe) ----- */
@@ -421,7 +456,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
 
   /* ----- Paiements ----- */
   // Seul le client signale un dépôt (transfert Orange Money / MTN MoMo, virement) avec la référence de la transaction.
-  // L'équipe ne crée jamais de paiement : elle retrouve la transaction dans ses relevés, puis confirme ou refuse.
+  // L'équipe retrouve la transaction dans ses relevés, puis confirme ou refuse.
   async "payment.declare"(me, b) {
     if (me.role === "equipe") throw new Refus("Seul le client peut signaler un dépôt.");
     const inv = await one<{ client_id: string }>("select client_id from invoices where id = ?", [String(b.invoice)]);
@@ -432,7 +467,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     if (reference.length < 4) throw new Refus("Indiquez la référence de la transaction (le code reçu par SMS ou sur l'avis de virement).");
     // Une même transaction ne peut servir qu'une fois.
     if (await one("select id from payments where lower(reference) = lower(?) and status <> 'refuse'", [reference])) throw new Refus("Cette référence de transaction a déjà été signalée.");
-    await checkAmount(String(b.invoice), Math.round(Number(b.amount)));
+    await checkAmount(String(b.invoice), Math.round(Number(b.amount)), true);
     // Référence refusée puis renvoyée : la base n'accepte chaque référence qu'une fois, on libère donc celle du refus (gardé dans l'historique).
     await run("update payments set reference = reference || ' (refusé ' || substr(id, 1, 8) || ')' where lower(reference) = lower(?) and status = 'refuse'", [reference]);
     await addPayment({ invoiceId: String(b.invoice), clientId: me.id, amount: Math.round(Number(b.amount)), method, channel: "manuel", reference, note: txt(b.note, 300) });
@@ -444,8 +479,21 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     if (!p) throw new Refus("Paiement introuvable ou déjà traité");
     // Double contrôle : l'équipe recopie le montant lu dans son relevé, il doit être identique à celui signalé.
     if (Math.round(Number(b.received)) !== Number(p.amount)) throw new Refus("Le montant de votre relevé ne correspond pas à celui signalé par le client. Ne confirmez pas : refusez ce dépôt et écrivez au client.");
-    await checkAmount(p.invoice_id, Number(p.amount));
+    // L'argent est arrivé : on l'enregistre même si la facture a été réglée autrement entre-temps (l'équipe est alors alertée du trop-perçu).
     await markVerified(String(b.id), me.id);
+  },
+  // Espèces remises en main propre : l'équipe les enregistre, le client reçoit son reçu.
+  async "payment.cash"(me, b) {
+    needTeam(me);
+    const inv = await one<{ client_id: string }>("select client_id from invoices where id = ?", [String(b.invoice)]);
+    if (!inv) throw new Refus("Facture introuvable");
+    const idem = String(b.idem || "");
+    if (!/^[\w-]{8,64}$/.test(idem)) throw new Refus("Demande invalide. Rechargez la page puis réessayez.");
+    if (await one("select id from payments where client_id = ? and idem = ?", [inv.client_id, idem])) throw new Refus("Ce paiement est déjà enregistré.");
+    const amount = Math.round(Number(b.amount));
+    await checkAmount(String(b.invoice), amount);
+    const id = await addPayment({ invoiceId: String(b.invoice), clientId: inv.client_id, amount, method: "Espèces", channel: "manuel", note: txt(b.note, 300), idem });
+    await markVerified(id, me.id);
   },
   // La transaction n'apparaît pas dans le système : le dépôt n'est pas arrivé.
   async "payment.reject"(me, b) {

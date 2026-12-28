@@ -257,6 +257,13 @@ export function ensureSchema() {
       .then(() => db().execute("create unique index if not exists payments_idem on payments(client_id, idem)").catch(() => undefined))
       // Date de l'alerte « paiement en ligne sans confirmation » envoyée à l'équipe (une seule par paiement).
       .then(() => db().execute("alter table payments add column alerted_at text").catch(() => undefined))
+      // Date d'envoi du devis au client (début des 30 jours de validité) et motif d'un refus.
+      .then(() => db().execute("alter table quotes add column sent_at text").catch(() => undefined))
+      .then(() => db().execute("alter table quotes add column note text not null default ''").catch(() => undefined))
+      // Type de facture : « acompte » ou « solde » d'un devis, vide pour une facture libre. Une seule de chaque par devis.
+      .then(() => db().execute("alter table invoices add column kind text").catch(() => undefined))
+      .then(() => db().execute("update invoices set kind = 'acompte' where quote_id is not null and kind is null").catch(() => undefined))
+      .then(() => db().execute("create unique index if not exists invoices_quote_kind on invoices(quote_id, kind)").catch(() => undefined))
       .then(() => undefined)
       .catch((e) => {
         ready = null;

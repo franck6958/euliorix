@@ -110,6 +110,19 @@ export async function afterAction(action: string, me: Who, b: Record<string, unk
       case "quote.create":
         await notifyUser(String(b.client), "devis", "Un nouveau devis vous attend", "Ouvrez-le pour le relire et le signer en ligne.", "devis");
         break;
+      case "quote.revise":
+      case "quote.status": {
+        const q = await one<{ number: string; client_id: string }>("select number, client_id from quotes where id = ?", [id]);
+        if (!q) break;
+        if (action === "quote.revise") await notifyUser(q.client_id, "devis", `Votre devis ${q.number} est prêt`, "Ouvrez-le pour le relire et le signer en ligne.", "devis");
+        else await notifyUser(q.client_id, "devis", `Demande de devis ${q.number} non retenue`, "Écrivez-nous si vous souhaitez en parler ou adapter votre demande.", "devis");
+        break;
+      }
+      case "quote.decline": {
+        const q = await one<{ number: string; note: string }>("select number, note from quotes where id = ?", [id]);
+        await notifyTeam("devis", `${nameOf(me)} a refusé le devis ${q?.number ?? ""}`.trim(), q?.note || "Aucun motif indiqué.", "devis");
+        break;
+      }
       case "quote.sign": {
         const q = await one<{ number: string }>("select number from quotes where id = ?", [id]);
         await notifyTeam("devis", `${nameOf(me)} a signé le devis ${q?.number ?? ""}`.trim(), "Aucun argent reçu pour l'instant : la facture d'acompte attend le paiement du client.", "devis");

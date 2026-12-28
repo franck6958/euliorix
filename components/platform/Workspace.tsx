@@ -5,9 +5,10 @@ import {
   Pencil, Phone, PiggyBank, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
-import { STAGES, defaultCatalog, fcfa, linesTotals, quoteLines, type Cart, type QuoteLine } from "@/lib/platform";
+import { STAGES, defaultCatalog, fcfa, linesTotals, quoteDeadline, quoteExpired, quoteLines, quotePlan, type Cart, type QuoteLine } from "@/lib/platform";
 import { fdate, initials } from "@/lib/demo";
 import { Configurator } from "./Configurator";
+import { QuoteEditor } from "./QuoteEditor";
 import { ComptaView, type LedgerRow } from "./Compta";
 import { Badge, Card, CardHead, Empty, Kpi, Progress, SM, Stages, Table, Timeline, Todo } from "./ui";
 import { Widgets, type WidgetsData } from "./Verre";
@@ -22,9 +23,9 @@ type Profile = { id: string; email: string; full_name: string; company: string; 
 type PEvent = { id: string; project_id: string; body: string; created_at: string };
 type Deliverable = { id: string; project_id: string; name: string; url: string; status: "a_valider" | "valide" | "modifs"; note: string; created_at: string };
 type Project = { id: string; client_id: string; name: string; stage: number; start_date: string; eta: string | null; mods_left: number; created_at: string; project_events: PEvent[]; deliverables: Deliverable[] };
-type Quote = { id: string; number: string; client_id: string; status: "demande" | "a_signer" | "signe" | "refuse"; lines: QuoteLine[]; signer: string | null; signed_at: string | null; project_id: string | null; created_at: string };
+type Quote = { id: string; number: string; client_id: string; status: "demande" | "a_signer" | "signe" | "refuse"; lines: QuoteLine[]; signer: string | null; signed_at: string | null; project_id: string | null; created_at: string; sent_at?: string | null; note?: string };
 type Payment = { id: string; number: string | null; invoice_id: string; client_id: string; amount: number; method: string; channel: string; status: "en_attente" | "verifie" | "refuse"; note: string; reference?: string | null; created_at: string; verified_at: string | null };
-type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
+type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; kind?: "acompte" | "solde" | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
 type Msg = { id: string; ticket_id: string; author_id: string; from_team: boolean; body: string; created_at: string };
 type Ticket = { id: string; client_id: string; subject: string; status: "ouvert" | "resolu"; created_at: string; messages: Msg[] };
 type Lead = { id: string; name: string; email: string; phone: string; project_type: string; budget: string; delay: string; message: string; status: "nouveau" | "contacte" | "converti"; created_at: string; deleted_at?: string | null };
@@ -34,6 +35,9 @@ export type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; 
 type Modal =
   | { k: "sign"; id: string }
   | { k: "quote"; id: string }
+  | { k: "editquote"; id: string }
+  | { k: "decline"; id: string }
+  | { k: "cash"; id: string }
   | { k: "howpay"; id: string }
   | { k: "receipt"; id: string }
   | { k: "payments"; id: string }
@@ -42,7 +46,7 @@ type Modal =
   | { k: "note"; pid: string }
   | { k: "ticket" }
   | { k: "invoice"; client?: string }
-  | { k: "newquote"; client: string }
+  | { k: "newquote"; client: string; lines?: QuoteLine[] }
   | { k: "editclient"; id: string }
   | { k: "delclients"; ids: string[]; purge?: boolean }
   | { k: "purgelead"; id: string }
@@ -222,9 +226,12 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   const param = view.split(":")[1];
 
   /* ----- Actions partagées ----- */
-  const moveStage = (p: Project, d: number) => {
+  const moveStage = async (p: Project, d: number) => {
     const stage = Math.min(STAGES.length - 1, Math.max(0, p.stage + d));
-    return run(() => act("project.stage", { id: p.id, stage }), `Projet passé à « ${STAGES[stage]} »`);
+    let balance: unknown;
+    const ok = await run(async () => { const r = await act("project.stage", { id: p.id, stage }); balance = r.balance; return r; }, `Projet passé à « ${STAGES[stage]} »`);
+    if (ok && balance === "creee") toast(`Projet passé à « ${STAGES[stage]} » : la facture de solde est envoyée au client`);
+    if (ok && balance === "manuelle") toast("Une facture de solde faite à la main existe déjà : aucun solde n'a été ajouté");
   };
 
   /* ----- Navigation ----- */
@@ -279,14 +286,21 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   /** Le devis de ce projet est signé, mais son acompte n'est pas encore entièrement reçu. */
   const awaitsDeposit = (p: Project) => {
     const q = data.quotes.find((x) => x.project_id === p.id);
-    const i = q && data.invoices.find((x) => x.quote_id === q.id);
+    const i = q && data.invoices.find((x) => x.quote_id === q.id && x.kind !== "solde");
     return Boolean(i && i.status !== "payee");
+  };
+  /** Où en est le solde du devis de ce projet, une fois en ligne : pas encore facturé, facturé mais pas reçu, ou rien à signaler. */
+  const balanceState = (p: Project): "a_facturer" | "a_payer" | null => {
+    const q = data.quotes.find((x) => x.project_id === p.id && x.status === "signe");
+    if (!q || p.stage < STAGES.indexOf("Mise en ligne") || quotePlan(q.lines).balance <= 0) return null;
+    const i = data.invoices.find((x) => x.quote_id === q.id && x.kind === "solde");
+    return !i ? "a_facturer" : i.status !== "payee" ? "a_payer" : null;
   };
   const pendingOf = (i: Invoice) => i.payments.filter((p) => p.status === "en_attente" && p.channel === "manuel");
 
   /* ----- Vues ----- */
   function clientDash() {
-    const qs = data!.quotes.filter((q) => q.status === "a_signer");
+    const qs = data!.quotes.filter((q) => q.status === "a_signer" && !quoteExpired(q));
     const inv = data!.invoices.filter((i) => i.status === "a_payer");
     const dels = data!.projects.flatMap((p) => p.deliverables.filter((d) => d.status === "a_valider").map((d) => ({ p, d })));
     const p = data!.projects.find((x) => x.stage < STAGES.length - 1) || data!.projects[0];
@@ -521,7 +535,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
           </button>
         ))}
       </div>
-    ) : <Card><Empty>Pas encore de projet. Il démarre dès qu&apos;un devis est signé.</Empty></Card>;
+    ) : <Card><Empty>Pas encore de projet. Il apparaît dès qu&apos;un devis est signé, et démarre à la réception de l&apos;acompte.</Empty></Card>;
   }
 
   function projectDetail(id: string) {
@@ -540,11 +554,18 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
             </div>
             <Progress value={Math.round((p.stage / (STAGES.length - 1)) * 100)} />
             <Stages stage={p.stage} />
-            {awaitsDeposit(p) && <p className="mt-5 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">{isTeam ? <><b>Acompte non reçu.</b> Le devis est signé, mais le client n&apos;a pas encore payé. Attendez son paiement avant de commencer.</> : <><b>Votre projet démarre dès réception de l&apos;acompte.</b> Vous pouvez le payer dans « Factures ».</>}</p>}
+            {awaitsDeposit(p) && <p className="mt-5 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">{isTeam ? <><b>Acompte non reçu.</b> Le devis est signé, mais le client n&apos;a pas encore payé. Le projet pourra avancer dès que son paiement sera confirmé.</> : <><b>Votre projet démarre dès réception de l&apos;acompte.</b> Vous pouvez le payer dans « Factures ».</>}</p>}
+            {balanceState(p) === "a_payer" && <p className="mt-5 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">{isTeam ? <><b>Solde non reçu.</b> La facture est envoyée, le client ne l&apos;a pas encore réglée en entier.</> : <><b>Il reste le solde à régler.</b> Vous pouvez le payer dans « Factures ».</>}</p>}
+            {isTeam && balanceState(p) === "a_facturer" && (
+              <div className="mt-5 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">
+                <p><b>Aucune facture de solde n&apos;est reliée à ce projet.</b> Si vous l&apos;avez déjà facturé à la main, ne faites rien.</p>
+                <button className={`btn-violet mt-2.5 ${SM}`} disabled={busy} onClick={() => run(() => act("project.balance", { id: p.id }), "Facture de solde envoyée au client")}><Receipt className="h-4 w-4" /> Facturer le solde</button>
+              </div>
+            )}
             {isTeam && (
               <div className="mt-5 flex flex-wrap gap-2">
                 <button className={`btn-ghost ${SM}`} disabled={busy || p.stage === 0} onClick={() => moveStage(p, -1)}>← Étape précédente</button>
-                <button className={`btn-violet ${SM}`} disabled={busy || p.stage >= STAGES.length - 1} onClick={() => moveStage(p, 1)}>Passer à « {STAGES[Math.min(p.stage + 1, STAGES.length - 1)]} »</button>
+                <button className={`btn-violet ${SM}`} disabled={busy || p.stage >= STAGES.length - 1 || awaitsDeposit(p)} onClick={() => moveStage(p, 1)}>Passer à « {STAGES[Math.min(p.stage + 1, STAGES.length - 1)]} »</button>
                 <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "note", pid: p.id })}><Plus className="h-4 w-4" /> Ajouter une nouvelle</button>
               </div>
             )}
@@ -632,13 +653,13 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
                 <b className="font-display text-[15px] text-nuit">{fcfa(t.once)}</b>
                 {t.month > 0 && <div className="text-xs text-nuit/50">+ {fcfa(t.month)} / mois</div>}
               </td>
-              <td><QuoteSteps status={q.status} team={isTeam} /></td>
+              <td><QuoteSteps status={q.status} team={isTeam} />{quoteExpired(q) && <span className="mt-1.5 block"><Badge tone="err">Expiré</Badge></span>}</td>
               <td>
                 <div className="flex items-center justify-end gap-2">
                   <button className={`${isTeam && q.status === "demande" ? "btn-violet" : "btn-ghost"} ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "quote", id: q.id })}>
                     {isTeam && q.status === "demande" ? "Préparer" : <><Eye className="h-4 w-4" /> Voir</>}
                   </button>
-                  {!isTeam && q.status === "a_signer" && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
+                  {!isTeam && q.status === "a_signer" && !quoteExpired(q) && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
                 </div>
               </td>
             </tr>
@@ -737,6 +758,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
                 </td>
                 <td>
                   {invoiceBadge(i)}
+                  {i.paid > i.amount && <div className="mt-1 text-xs font-semibold text-red-700">Trop-perçu : {fcfa(i.paid - i.amount)}</div>}
                   {pend.length > 0 && <div className="mt-1 text-xs font-semibold text-[#8a5300]">{fcfa(sumOf(pend))} signalé{pend.length > 1 ? "s" : ""}, non confirmé{pend.length > 1 ? "s" : ""}</div>}
                 </td>
                 <td>
@@ -746,6 +768,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
                         <Receipt className="h-4 w-4" /> {isTeam && pend.length ? "Vérifier" : ok.length > 1 ? `Reçus (${ok.length})` : "Reçu"}
                       </button>
                     )}
+                    {left > 0 && isTeam && <button className={`btn-ghost ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "cash", id: i.id })}><Wallet className="h-4 w-4" /> Espèces reçues</button>}
                     {left > 0 && !isTeam && <button className={`btn-spark ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>}
                   </div>
                 </td>
@@ -1253,35 +1276,69 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
       const t = linesTotals(q.lines);
       return (
         <Dialog title={m.k === "sign" ? `Signer le devis ${q.number}` : `Devis ${q.number}`} onClose={close}>
-          <QuoteDoc q={q} client={who(q.client_id)} />
+          {!(isTeam && q.status === "demande") && <QuoteDoc q={q} client={who(q.client_id)} />}
+          {q.status === "refuse" && q.note && <p className="mt-3 rounded-xl bg-lavande/60 px-4 py-3 text-[13px]"><b>Motif du refus :</b> {q.note}</p>}
+          {quoteExpired(q) && <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]"><b>Ce devis a expiré le {fdate(quoteDeadline(q))}.</b> {isTeam ? "Renvoyez-le pour que le client puisse le signer." : "Écrivez-nous pour le renouveler."}</p>}
           {m.k === "sign" ? (
             <form className="mt-5" onSubmit={async (e) => {
               e.preventDefault();
               const signer = String(new FormData(e.currentTarget).get("sig"));
-              const ok = await run(() => act("quote.sign", { id: q.id, signer }),"Devis signé, merci ! Votre projet démarre.");
+              const ok = await run(() => act("quote.sign", { id: q.id, signer, sent: q.sent_at ?? "" }), t.once > 0 ? "Devis signé, merci ! Votre projet démarre dès réception de l'acompte." : "Devis signé, merci !");
               if (ok) go("factures");
             }}>
               <label className="block text-sm font-semibold">Signature : tapez votre nom complet
                 <input name="sig" required minLength={2} maxLength={100} placeholder={me!.full_name} className="field mt-1.5 !text-xl italic" style={{ fontFamily: "'Segoe Script','Brush Script MT',cursive" }} />
               </label>
-              <label className="my-4 flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte ce devis. Un acompte de {fcfa(t.deposit)}{t.month ? ` et ${fcfa(t.month)} pour le premier mois` : ""} sera à régler.</label>
+              <label className="my-4 flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte ce devis. {t.once > 0 ? <>Un acompte de {fcfa(t.deposit)}{t.month ? ` et ${fcfa(t.month)} pour le premier mois` : ""} sera à régler.</> : <>Le premier mois ({fcfa(t.month)}) sera à régler.</>}</label>
               <button disabled={busy} className="btn-violet w-full">Signer le devis</button>
             </form>
+          ) : isTeam && q.status === "demande" ? (
+            <QuoteEditor lines={q.lines} busy={busy} onSend={(lines) => run(() => act("quote.revise", { id: q.id, lines }), "Devis envoyé, le client est prévenu").then((ok) => ok && close())}>
+              <button type="button" className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => act("quote.status", { id: q.id, status: "refuse" }), "Demande refusée, le client est prévenu").then((ok) => ok && close())}>Refuser la demande</button>
+            </QuoteEditor>
           ) : (
             <div className="mt-4 flex flex-wrap gap-2">
               <button className={`btn-ghost ${SM}`} onClick={() => window.print()}><Printer className="h-4 w-4" /> Imprimer</button>
-              {!isTeam && q.status === "a_signer" && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
-              {isTeam && q.status === "demande" && (
-                <>
-                  <button className={`btn-violet ${SM}`} disabled={busy} onClick={() => run(() => act("quote.status", { id: q.id, status: "a_signer" }),"Devis envoyé au client").then(close)}>Envoyer au client pour signature</button>
-                  <button className={`btn-ghost ${SM}`} disabled={busy} onClick={() => run(() => act("quote.status", { id: q.id, status: "refuse" }),"Demande refusée").then(close)}>Refuser</button>
-                </>
-              )}
+              {!isTeam && q.status === "a_signer" && !quoteExpired(q) && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "sign", id: q.id })}>Signer</button>}
+              {!isTeam && q.status === "a_signer" && <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "decline", id: q.id })}>Refuser le devis</button>}
+              {isTeam && (q.status === "a_signer" || q.status === "refuse") && <button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "editquote", id: q.id })}><Pencil className="h-4 w-4" /> Modifier et renvoyer</button>}
             </div>
           )}
-          {isTeam && q.status === "demande" && <p className="mt-3 text-[12px] text-nuit/50">Un prix à ajuster ? Refusez cette demande puis refaites le devis depuis « Clients ».</p>}
         </Dialog>
       );
+    }
+    if (m.k === "editquote") {
+      const q = data!.quotes.find((x) => x.id === m.id);
+      if (!q) return null;
+      return (
+        <Dialog title={`Modifier le devis ${q.number}`} onClose={close}>
+          <QuoteEditor lines={q.lines} busy={busy} onSend={(lines) => run(() => act("quote.revise", { id: q.id, lines }), "Devis envoyé, le client est prévenu").then((ok) => ok && close())} />
+        </Dialog>
+      );
+    }
+    if (m.k === "decline") {
+      const q = data!.quotes.find((x) => x.id === m.id);
+      if (!q) return null;
+      return (
+        <Dialog title={`Refuser le devis ${q.number}`} onClose={close}>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const reason = String(new FormData(e.currentTarget).get("reason") || "");
+            run(() => act("quote.decline", { id: q.id, reason }), "Devis refusé, l'équipe est prévenue").then((ok) => ok && close());
+          }}>
+            <label className="block text-sm font-semibold">Pourquoi ? (facultatif)
+              <textarea name="reason" rows={3} maxLength={300} placeholder="Par exemple : le prix, le délai, une prestation à changer" className="field mt-1.5" />
+            </label>
+            <p className="mt-1.5 text-[12px] text-nuit/50">Nous pourrons vous renvoyer un devis adapté.</p>
+            <button disabled={busy} className="btn-violet mt-4 w-full">Refuser le devis</button>
+          </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "cash") {
+      const i = data!.invoices.find((x) => x.id === m.id);
+      if (!i) return null;
+      return <CashDialog inv={i} who={label(i.client_id)} busy={busy} onClose={close} onSave={(d) => run(() => act("payment.cash", { invoice: i.id, ...d }), "Espèces enregistrées, le reçu est disponible").then((ok) => ok && close())} />;
     }
     if (m.k === "howpay") {
       const i = data!.invoices.find((x) => x.id === m.id);
@@ -1522,9 +1579,16 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
               <h3 className="font-display text-lg font-bold">Devis pour {label(m.client)}</h3>
               <button onClick={close} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white hover:bg-violet-100"><X className="h-4 w-4" /></button>
             </div>
-            <Configurator dark submitLabel="Envoyer au client pour signature" onSubmit={(cart) => {
-              run(() => act("quote.create", { client: m.client, lines: quoteLines(cart, defaultCatalog()) }),"Devis envoyé, le client peut le signer").then(close);
-            }} />
+            {m.lines ? (
+              <QuoteEditor lines={m.lines} busy={busy} onSend={(lines) => run(() => act("quote.create", { client: m.client, lines }), "Devis envoyé, le client est prévenu").then((ok) => ok && close())}>
+                <button type="button" className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "newquote", client: m.client })}>Recommencer le choix</button>
+              </QuoteEditor>
+            ) : (
+              <Configurator dark submitLabel="Continuer : vérifier les prix" onSubmit={(cart) => {
+                const lines = quoteLines(cart, defaultCatalog());
+                if (lines.length) setModal({ k: "newquote", client: m.client, lines });
+              }} />
+            )}
           </div>
         </div>
       );
@@ -1756,6 +1820,25 @@ function InvoiceSummary({ inv, who }: { inv: Invoice; who?: string }) {
   );
 }
 
+/** L'équipe enregistre des espèces remises en main propre : le reçu part aussitôt chez le client. */
+function CashDialog({ inv, who, busy, onClose, onSave }: { inv: Invoice; who: string; busy: boolean; onClose: () => void; onSave: (d: { amount: number; note: string; idem: string }) => void }) {
+  const [amount, setAmount] = useState(leftOf(inv));
+  const idem = useRef(newIdem());
+  return (
+    <Dialog title="Espèces reçues" onClose={onClose}>
+      <InvoiceSummary inv={inv} who={who} />
+      <form className="mt-4" onSubmit={(e) => { e.preventDefault(); onSave({ amount, note: String(new FormData(e.currentTarget).get("note") || ""), idem: idem.current }); }}>
+        <label className="block text-sm font-semibold">Montant reçu (FCFA)
+          <input type="number" required min={100} max={leftOf(inv)} step={1} value={Number.isNaN(amount) ? "" : amount} onChange={(e) => setAmount(e.target.valueAsNumber)} className="field mt-1.5" />
+        </label>
+        <label className="mt-3 block text-sm font-semibold">Note (facultatif)<input name="note" maxLength={300} placeholder="Par exemple : remis au bureau" className="field mt-1.5" /></label>
+        <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">Enregistrez seulement l&apos;argent que vous avez en main : le client reçoit son reçu tout de suite. Pour un transfert, attendez que le client signale son dépôt.</p>
+        <button disabled={busy} className="btn-violet mt-4 w-full">Enregistrer le paiement</button>
+      </form>
+    </Dialog>
+  );
+}
+
 /** Choix du montant : tout le reste, la moitié, ou un autre montant. */
 function AmountPicker({ left, value, onChange }: { left: number; value?: number; onChange?: (n: number) => void }) {
   const half = Math.ceil(left / 2 / 100) * 100;
@@ -1807,7 +1890,9 @@ type PayStep = "saisie" | "envoi" | "attente" | "page" | "ok" | "echec" | "expir
 
 /** Fenêtre « Payer la facture » : Mobile Money sans quitter le site (SasPay) ou, déjà payé autrement, le signaler. */
 function PayDialog({ inv, online, phone: myPhone, onClose, onPaid, busy, onDeclare }: { inv: Invoice; online: boolean; phone: string; onClose: () => void; onPaid: (paymentId: string) => void; busy: boolean; onDeclare: (d: { amount: number; method: string; reference: string }) => void }) {
-  const left = leftOf(inv);
+  // L'argent déjà signalé et pas encore vérifié est mis de côté : on ne propose pas de le payer deux fois.
+  const held = sumOf(inv.payments.filter((p) => p.status === "en_attente" && p.channel === "manuel"));
+  const left = Math.max(0, leftOf(inv) - held);
   const [amount, setAmount] = useState(left);
   const [method, setMethod] = useState<string>(ONLINE[0].v);
   const [phone, setPhone] = useState(() => (/^6\d{8}$/.test(cmDigits(myPhone || "")) ? cmDigits(myPhone) : ""));
@@ -1896,6 +1981,8 @@ function PayDialog({ inv, online, phone: myPhone, onClose, onPaid, busy, onDecla
   return (
     <Dialog title="Payer la facture" onClose={onClose}>
       <InvoiceSummary inv={inv} />
+      {held > 0 && step === "saisie" && <p className="mt-4 rounded-xl bg-spark/15 px-4 py-3 text-[13px]"><b>{fcfa(held)} en cours de vérification.</b> {left > 0 ? `Il reste ${fcfa(left)} à payer.` : "Vous n'avez rien à payer pour l'instant : votre reçu apparaîtra dès que nous aurons retrouvé votre dépôt."}</p>}
+      {left <= 0 && step === "saisie" ? null : <>
       {step === "saisie" && (
         <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-lavande p-1">
           {([["ligne", "Payer maintenant"], ["deja", "J'ai déjà payé"]] as const).map(([v, l]) => (
@@ -2023,8 +2110,10 @@ function PayDialog({ inv, online, phone: myPhone, onClose, onPaid, busy, onDecla
           </label>
           <p className="mt-1.5 text-[12px] text-nuit/50">Sans référence exacte, nous ne pouvons pas retrouver votre dépôt.</p>
           <button disabled={busy} className="btn-violet mt-5 w-full !py-3.5 text-base">Signaler mon dépôt</button>
+          <p className="mt-3 text-center text-[12px] text-nuit/50">Vous payez en espèces ? Remettez l&apos;argent à l&apos;équipe : elle l&apos;enregistre et votre reçu apparaît ici.</p>
         </form>
       )}
+      </>}
     </Dialog>
   );
 }
@@ -2135,8 +2224,9 @@ function QuoteDoc({ q, client }: { q: Quote; client?: Profile }) {
       ))}
       <div className="flex justify-between border-t-2 border-violet-100 py-2"><b>Total du projet</b><b>{fcfa(t.once)}</b></div>
       {t.month > 0 && <div className="flex justify-between py-1"><span>Abonnement</span><span>{fcfa(t.month)} / mois</span></div>}
-      <div className="flex justify-between py-1"><span>Acompte à la commande (50 %)</span><b className="text-violet">{fcfa(t.deposit)}</b></div>
-      <p className="mt-3 text-xs text-nuit/50">Prix en FCFA, valables 30 jours. Solde à la livraison. Deux séries de modifications incluses.{q.signer ? ` Signé en ligne par ${q.signer} le ${fdate(q.signed_at || q.created_at)}.` : ""}</p>
+      {t.once > 0 && <div className="flex justify-between py-1"><span>Acompte à la commande (50 %)</span><b className="text-violet">{fcfa(t.deposit)}</b></div>}
+      {t.once > 0 && <div className="flex justify-between py-1"><span>Solde à la mise en ligne</span><span>{fcfa(t.once - t.deposit)}</span></div>}
+      <p className="mt-3 text-xs text-nuit/50">Prix en FCFA, valables {q.status === "a_signer" ? `jusqu'au ${fdate(quoteDeadline(q))}` : "30 jours"}. Solde à la mise en ligne. Deux séries de modifications incluses.{q.signer ? ` Signé en ligne par ${q.signer} le ${fdate(q.signed_at || q.created_at)}.` : ""}</p>
     </div>
   );
 }

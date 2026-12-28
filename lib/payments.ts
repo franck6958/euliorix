@@ -1,8 +1,10 @@
 // Paiements des factures : en ligne (SasPay : demande Orange Money ou MTN MoMo envoyée sur le téléphone du client)
 // ou par dépôt (transfert, virement).
 // Côté serveur uniquement. Une facture peut être réglée en plusieurs fois ; seuls les paiements vérifiés comptent.
-// Seul le client crée un paiement : l'équipe ne fait que confirmer (argent reçu) ou refuser (rien reçu) un dépôt signalé.
-import { all, nextNumber, now, one, run, uid } from "./db";
+// Le client crée ses paiements : l'équipe confirme (argent reçu) ou refuse (rien reçu) un dépôt signalé.
+// Seule exception : les espèces remises en main propre, que l'équipe enregistre elle-même.
+import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "./db";
+import { quotePlan, type QuoteLine } from "./platform";
 import { emailTeam, notifyTeam, notifyUser } from "./notify";
 import { logSecurity } from "./audit";
 
@@ -42,23 +44,52 @@ export async function balance(invoiceId: string) {
   return { inv, paid, left: Math.max(0, Number(inv.amount) - paid) };
 }
 
-/** Met la facture à jour (payée ou non) d'après ses paiements vérifiés. */
+/**
+ * Met la facture à jour (payée ou non) d'après ses paiements vérifiés.
+ * Quand l'acompte d'un devis vient d'être réglé, le projet démarre : ses dates partent de ce jour, pas de la signature.
+ */
 async function refreshInvoice(invoiceId: string) {
   const { inv, paid } = await balance(invoiceId);
   const last = await one<{ method: string; verified_at: string }>("select method, verified_at from payments where invoice_id = ? and status = 'verifie' order by verified_at desc limit 1", [invoiceId]);
   if (paid > 0 && paid >= Number(inv.amount)) {
-    await run("update invoices set status = 'payee', method = ?, paid_at = ? where id = ?", [last?.method ?? null, last?.verified_at ?? now(), invoiceId]);
+    const q = await one<{ project_id: string; lines: string; kind: string }>(
+      "select q.project_id, q.lines, i.kind from invoices i join quotes q on q.id = i.quote_id where i.id = ? and q.project_id is not null", [invoiceId]);
+    // En un seul bloc, et seulement au passage à « payée » : une seconde confirmation ne relance pas le projet.
+    const first = "exists (select 1 from invoices where id = ? and status <> 'payee')";
+    await db().batch([
+      ...(q ? [{
+        sql: `insert into project_events(id, project_id, body, created_at) select ?, ?, ?, ? where ${first}`,
+        args: [uid(), q.project_id, q.kind === "solde" ? "Solde reçu, merci !" : "Acompte reçu, le projet démarre", now(), invoiceId],
+      }] : []),
+      ...(q && q.kind === "acompte" ? [{
+        sql: `update projects set start_date = ?, eta = ? where id = ? and stage = 0 and ${first}`,
+        args: [todayISO(), addDays(quotePlan(JSON.parse(q.lines) as QuoteLine[]).days), q.project_id, invoiceId],
+      }] : []),
+      { sql: "update invoices set status = 'payee', method = ?, paid_at = ? where id = ?", args: [last?.method ?? null, last?.verified_at ?? now(), invoiceId] },
+    ], "write");
   } else {
     await run("update invoices set status = 'a_payer', method = ?, paid_at = null where id = ?", [last?.method ?? null, invoiceId]);
   }
 }
 
-/** Vérifie que le montant est possible pour cette facture. */
-export async function checkAmount(invoiceId: string, amount: number) {
+/**
+ * Vérifie que le montant est possible pour cette facture. Pour un nouveau paiement du client (`reserve`), l'argent
+ * déjà signalé ou en cours de paiement est mis de côté : le client ne peut pas payer deux fois la même somme.
+ */
+export async function checkAmount(invoiceId: string, amount: number, reserve = false) {
   const b = await balance(invoiceId);
   if (!Number.isFinite(amount) || amount < MIN_PAYMENT) throw new PayError(`Le montant minimum est de ${MIN_PAYMENT} FCFA.`);
   if (b.left <= 0) throw new PayError("Cette facture est déjà entièrement payée.");
   if (amount > b.left) throw new PayError(`Le montant dépasse le reste à payer (${b.left.toLocaleString("fr-FR")} FCFA).`);
+  if (reserve) {
+    const r = await one<{ n: number }>(
+      "select coalesce(sum(amount), 0) as n from payments where invoice_id = ? and status = 'en_attente' and (channel = 'manuel' or created_at > ?)",
+      [invoiceId, new Date(Date.now() - PUSH_WINDOW_MS).toISOString()],
+    );
+    const held = Number(r?.n ?? 0);
+    const free = Math.max(0, b.left - held);
+    if (amount > free) throw new PayError(`Un paiement de ${fcfaText(held)} est déjà en cours de vérification sur cette facture. ${free >= MIN_PAYMENT ? `Vous pouvez encore payer ${fcfaText(free)} au maximum.` : "Attendez sa confirmation avant de payer à nouveau."}`);
+  }
   return b;
 }
 
@@ -81,6 +112,15 @@ export async function markVerified(paymentId: string, by: string) {
   if (p) {
     await refreshInvoice(p.invoice_id);
     await notifyUser(p.client_id, "factures", "Paiement confirmé", `${Number(p.amount).toLocaleString("fr-FR")} FCFA reçus, merci ! Votre reçu est disponible.`, "factures");
+    // Deux paiements ont abouti pour la même somme : l'argent est bien là, l'équipe doit rembourser ou reporter la différence.
+    const b = await balance(p.invoice_id);
+    const over = Math.min(b.paid - Number(b.inv.amount), Number(p.amount));
+    if (over > 0) {
+      const title = `Trop-perçu : ${fcfaText(over)} sur la facture ${b.inv.number}`;
+      const body = "Le client a payé plus que le montant de la facture. Remboursez-le ou convenez avec lui d'un report.";
+      await notifyTeam("factures", title, body, "factures");
+      await emailTeam(`Euliorix : ${title}`, body);
+    }
     // Paiement en ligne confirmé par SasPay : l'équipe est prévenue (pour un dépôt, c'est elle qui vient de confirmer).
     if (by === "saspay") {
       const inv = await one<{ number: string }>("select number from invoices where id = ?", [p.invoice_id]);
@@ -199,7 +239,10 @@ export async function startPush(o: {
   if (busy) return { id: busy.id, url: null, instructions: [], resumed: true };
 
   if (o.amount < ONLINE_MIN) throw new PayError(`Le paiement en ligne commence à ${ONLINE_MIN} FCFA. En dessous, payez par transfert puis utilisez « J'ai déjà payé ».`);
-  const { inv } = await checkAmount(o.invoiceId, o.amount);
+  // Essais précédents restés sans réponse : l'un d'eux a peut-être abouti entre-temps.
+  const older = await all<{ id: string }>("select id from payments where invoice_id = ? and channel = 'saspay' and status = 'en_attente' and reference is not null order by created_at desc limit 3", [o.invoiceId]);
+  for (const p of older) await confirmOnline(p.id).catch(() => undefined);
+  const { inv } = await checkAmount(o.invoiceId, o.amount, true);
   let payId: string;
   try {
     payId = await addPayment({ invoiceId: inv.id, clientId: o.client.id, amount: o.amount, method: o.method, channel: "saspay", idem: o.idem });
