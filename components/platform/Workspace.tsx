@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity, ArrowLeft, ArrowRight, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
-  Pencil, Phone, PiggyBank, Plus, Printer, Receipt, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
+  Pencil, Phone, PiggyBank, Plus, Printer, Receipt, RefreshCw, Repeat, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
-import { STAGES, defaultCatalog, fcfa, linesTotals, quoteDeadline, quoteExpired, quoteLines, quotePlan, type Cart, type QuoteLine } from "@/lib/platform";
+import { STAGES, defaultCatalog, fcfa, linesTotals, nextMonth, quoteDeadline, quoteExpired, quoteLines, quotePlan, type Cart, type QuoteLine } from "@/lib/platform";
 import { fdate, initials } from "@/lib/demo";
 import { Configurator } from "./Configurator";
 import { QuoteEditor } from "./QuoteEditor";
@@ -25,12 +25,13 @@ type Deliverable = { id: string; project_id: string; name: string; url: string; 
 type Project = { id: string; client_id: string; name: string; stage: number; start_date: string; eta: string | null; mods_left: number; created_at: string; project_events: PEvent[]; deliverables: Deliverable[] };
 type Quote = { id: string; number: string; client_id: string; status: "demande" | "a_signer" | "signe" | "refuse"; lines: QuoteLine[]; signer: string | null; signed_at: string | null; project_id: string | null; created_at: string; sent_at?: string | null; note?: string };
 type Payment = { id: string; number: string | null; invoice_id: string; client_id: string; amount: number; method: string; channel: string; status: "en_attente" | "verifie" | "refuse"; note: string; reference?: string | null; created_at: string; verified_at: string | null };
-type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; kind?: "acompte" | "solde" | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
+type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; kind?: "acompte" | "solde" | "abonnement" | null; subscription_id?: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
+type Subscription = { id: string; client_id: string; quote_id: string; project_id: string | null; label: string; amount: number; status: "attente" | "actif" | "pause" | "arrete"; start_date: string | null; next_date: string | null; end_date: string | null };
 type Msg = { id: string; ticket_id: string; author_id: string; from_team: boolean; body: string; created_at: string };
 type Ticket = { id: string; client_id: string; subject: string; status: "ouvert" | "resolu"; created_at: string; messages: Msg[] };
 type Lead = { id: string; name: string; email: string; phone: string; project_type: string; budget: string; delay: string; message: string; status: "nouveau" | "contacte" | "converti"; created_at: string; deleted_at?: string | null };
 type Draft = { id: string; client_id: string; kind: string; facts: string; subject: string; body: string; status: "brouillon" | "envoye" | "ignore"; by_ai: number; created_at: string; sent_at: string | null };
-export type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; tickets: Ticket[]; leads: Lead[]; online: boolean; testKey?: boolean; drafts?: Draft[]; ai?: boolean; ledger?: LedgerRow[] };
+export type Data = { profiles: Profile[]; projects: Project[]; quotes: Quote[]; invoices: Invoice[]; subscriptions: Subscription[]; tickets: Ticket[]; leads: Lead[]; online: boolean; testKey?: boolean; drafts?: Draft[]; ai?: boolean; ledger?: LedgerRow[] };
 
 type Modal =
   | { k: "sign"; id: string }
@@ -38,6 +39,8 @@ type Modal =
   | { k: "editquote"; id: string }
   | { k: "decline"; id: string }
   | { k: "cash"; id: string }
+  | { k: "substart"; id: string }
+  | { k: "substop"; id: string }
   | { k: "howpay"; id: string }
   | { k: "receipt"; id: string }
   | { k: "payments"; id: string }
@@ -256,6 +259,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
         { v: "projets", icon: <Folder className={ic} />, label: "Projets" },
         { v: "devis", icon: <FileText className={ic} />, label: "Devis", n: n.devis },
         { v: "factures", icon: <Receipt className={ic} />, label: "Factures" },
+        { v: "abonnements", icon: <Repeat className={ic} />, label: "Abonnements" },
         { v: "compta", icon: <PiggyBank className={ic} />, label: "Comptabilité" },
         { v: "support", icon: <MessageCircle className={ic} />, label: "Messages", n: (n as { support: number }).support },
         { v: "assistant", icon: <Sparkles className={ic} />, label: "Assistant IA" },
@@ -266,6 +270,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
         { v: "projets", icon: <Folder className={ic} />, label: "Mes projets", n: (n as { projets: number }).projets },
         { v: "devis", icon: <FileText className={ic} />, label: "Devis", n: n.devis },
         { v: "factures", icon: <Receipt className={ic} />, label: "Factures", n: (n as { factures: number }).factures },
+        ...(data.subscriptions.length ? [{ v: "abonnements", icon: <Repeat className={ic} />, label: "Abonnements" }] : []),
         { v: "support", icon: <MessageCircle className={ic} />, label: "Messages" },
         { v: "commander", icon: <Plus className={ic} />, label: "Demander un devis" },
         { v: "compte", icon: <UserIcon className={ic} />, label: "Mon compte" },
@@ -295,6 +300,13 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
     if (!q || p.stage < STAGES.indexOf("Mise en ligne") || quotePlan(q.lines).balance <= 0) return null;
     const i = data.invoices.find((x) => x.quote_id === q.id && x.kind === "solde");
     return !i ? "a_facturer" : i.status !== "payee" ? "a_payer" : null;
+  };
+  /** Abonnement que l'équipe doit démarrer ou débloquer elle-même : en pause, ou signé avant la facturation automatique. */
+  const subToHandle = (s: Subscription) => {
+    if (s.status === "pause") return true;
+    if (s.status !== "attente") return false;
+    const p = data.projects.find((x) => x.id === s.project_id);
+    return p ? p.stage >= STAGES.indexOf("Mise en ligne") : data.invoices.some((i) => i.quote_id === s.quote_id && i.status === "payee");
   };
   const pendingOf = (i: Invoice) => i.payments.filter((p) => p.status === "en_attente" && p.channel === "manuel");
 
@@ -380,7 +392,8 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
     const unpaid = data!.invoices.filter((i) => i.status !== "payee").sort((a, b) => a.due.localeCompare(b.due));
     const open = data!.projects.filter((p) => p.stage < STAGES.length - 1);
     const held = open.filter(awaitsDeposit).length;
-    const nothing = !late.length && !deposits.length && !toPrepare.length && !newLeads.length && !waiting.length;
+    const subs = data!.subscriptions.filter(subToHandle);
+    const nothing = !subs.length && !late.length && !deposits.length && !toPrepare.length && !newLeads.length && !waiting.length;
     return (
       <>
         {data!.testKey && <p role="alert" className="mb-4 rounded-xl bg-spark/15 px-4 py-3 text-sm"><b>Paiement en ligne désactivé :</b> la clé SasPay installée est une clé de test. Remplacez-la par votre clé réelle (sk_live_…) dans Hostinger.</p>}
@@ -397,6 +410,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
             {toPrepare.map((q) => <Todo key={q.id} tone="v" icon={<FileText className="h-5 w-5" />} title={`Devis ${q.number} demandé par ${label(q.client_id)}`} sub={q.lines.map((l) => l.name).join(", ")} action={<button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "quote", id: q.id })}>Vérifier</button>} />)}
             {waiting.map((t) => <Todo key={t.id} tone="v" icon={<MessageCircle className="h-5 w-5" />} title={`Message de ${label(t.client_id)}`} sub={t.subject} action={<button className={`btn-ghost ${SM}`} onClick={() => { setTicketSel(t.id); go("support"); }}>Répondre</button>} />)}
             {deposits.map((i) => <Todo key={`d${i.id}`} tone="v" icon={<Receipt className="h-5 w-5" />} title={`Paiement à vérifier, non confirmé · ${i.number}`} sub={`${label(i.client_id)} · ${fcfa(pendingOf(i).reduce((n, p) => n + p.amount, 0))}`} action={<button className={`btn-violet ${SM}`} onClick={() => setModal({ k: "payments", id: i.id })}>Vérifier</button>} />)}
+            {subs.map((s) => <Todo key={s.id} tone="o" icon={<Repeat className="h-5 w-5" />} title={s.status === "pause" ? `Abonnement en pause · ${label(s.client_id)}` : `Abonnement à démarrer · ${label(s.client_id)}`} sub={`${s.label} · ${fcfa(s.amount)} / mois`} action={<button className={`btn-ghost ${SM}`} onClick={() => go("abonnements")}>Voir</button>} />)}
             {late.map((i) => <Todo key={i.id} tone="o" icon={<Receipt className="h-5 w-5" />} title={`${i.number} en retard`} sub={`${label(i.client_id)} · reste ${fcfa(leftOf(i))} · rien à confirmer tant que le client n'a pas payé`} action={<button className={`btn-ghost ${SM}`} onClick={() => go("factures")}>Voir</button>} />)}
             {nothing && <Empty>Rien à faire pour le moment.</Empty>}
           </div>
@@ -775,6 +789,47 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
               </tr>
             );
           })}
+        </Table>
+      </>
+    );
+  }
+
+  function subsView() {
+    const subs = data!.subscriptions;
+    const active = subs.filter((s) => s.status === "actif");
+    const next = active.map((s) => s.next_date || "").filter(Boolean).sort()[0];
+    const unpaid = data!.invoices.filter((i) => i.kind === "abonnement" && i.status !== "payee");
+    const state = (s: Subscription) =>
+      s.status === "actif" ? <>Prochaine facture le <b className="text-nuit">{fdate(s.next_date!)}</b></>
+        : s.status === "pause" ? <>Plus rien n&apos;est facturé pour le moment</>
+        : s.status === "arrete" ? <>{s.end_date! > T ? "Se termine" : "Terminé"} le {fdate(s.end_date!)}</>
+        : subToHandle(s) ? <>{isTeam ? "Choisissez la date de la prochaine facture" : "Date de la prochaine facture à venir"}</>
+        : <>{s.project_id ? "Commence à la mise en ligne du projet" : "Commence au paiement du premier mois"}</>;
+    return (
+      <>
+        <div className="mb-5 grid gap-3 @2xl:grid-cols-3">
+          <Kpi accent label={isTeam ? "Abonnements actifs" : "Par mois"} value={isTeam ? active.length : fcfa(sumOf(active))} sub={isTeam ? `${fcfa(sumOf(active))} par mois` : "Sans engagement"} />
+          <Kpi label="Prochaine facture" value={next ? fdate(next) : "Aucune"} sub="Créée et envoyée automatiquement" />
+          <Kpi label="Mensualités à payer" value={fcfa(leftSum(unpaid))} sub={`${unpaid.length} facture${unpaid.length > 1 ? "s" : ""}`} />
+        </div>
+        <Table head={isTeam ? ["Abonnement", "Client", "Par mois", "Statut", ""] : ["Abonnement", "Par mois", "Statut", ""]} empty={!subs.length} emptyText="Aucun abonnement. Il est créé à la signature d'un devis qui contient un service mensuel.">
+          {subs.map((s) => (
+            <tr key={s.id}>
+              <td className="min-w-[180px]"><b className="block text-[14px] text-nuit">{s.label}</b>{s.start_date && <span className="text-xs text-nuit/50">Depuis le {fdate(s.start_date)}</span>}</td>
+              {isTeam && <td className="max-w-[160px] truncate">{label(s.client_id)}</td>}
+              <td className="whitespace-nowrap text-right"><b className="font-display">{fcfa(s.amount)}</b></td>
+              <td>
+                {s.status === "actif" ? <Badge tone="ok">Actif</Badge> : s.status === "pause" ? <Badge tone="err">En pause</Badge> : s.status === "arrete" ? <Badge tone="mut">Arrêté</Badge> : <Badge tone="warn">{isTeam && subToHandle(s) ? "À démarrer" : "Pas commencé"}</Badge>}
+                <div className="mt-1 text-xs text-nuit/60">{state(s)}</div>
+              </td>
+              <td>
+                <div className="flex items-center justify-end gap-2">
+                  {isTeam && (s.status === "attente" || s.status === "pause") && <button className={`${subToHandle(s) ? "btn-violet" : "btn-ghost"} ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "substart", id: s.id })}>{s.status === "pause" ? "Reprendre" : "Démarrer"}</button>}
+                  {(s.status === "actif" || s.status === "pause" || (isTeam && s.status === "attente")) && <button className={`btn-ghost ${SM}`} onClick={() => setModal({ k: "substop", id: s.id })}>Arrêter</button>}
+                </div>
+              </td>
+            </tr>
+          ))}
         </Table>
       </>
     );
@@ -1248,14 +1303,14 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   /* ----- Contenu ----- */
   const hello = `${new Date().getHours() < 18 ? "Bonjour" : "Bonsoir"}${me.full_name ? ` ${me.full_name.split(" ")[0]}` : ""}`;
   const titles: Record<string, string> = isTeam
-    ? { dash: hello, audience: "Audience du site", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA", securite: "Sécurité" }
-    : { dash: hello, projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
+    ? { dash: hello, audience: "Audience du site", demandes: "Demandes reçues par le site", clients: "Clients", projets: "Projets", projet: "Projet", devis: "Devis", factures: "Factures", abonnements: "Abonnements", compta: "Comptabilité", support: "Messages des clients", assistant: "Assistant IA", securite: "Sécurité" }
+    : { dash: hello, projets: "Mes projets", projet: "Projet", devis: "Devis", factures: "Factures", abonnements: "Abonnements", support: "Messages", commander: "Demander un devis", compte: "Mon compte" };
 
   let content: React.ReactNode;
   if (section === "projet") content = projectDetail(param);
-  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), compta: comptaView, support: supportView, assistant: assistantView, securite: () => <SecurityView />, audience: () => <AudienceView /> }[section] || teamDash)();
+  else if (isTeam) content = ({ dash: teamDash, demandes: leadsView, clients: clientsView, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), abonnements: subsView, compta: comptaView, support: supportView, assistant: assistantView, securite: () => <SecurityView />, audience: () => <AudienceView /> }[section] || teamDash)();
   else content = ({
-    dash: clientDash, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), support: supportView, compte: accountView,
+    dash: clientDash, projets: projectsView, devis: () => quotesView(), factures: () => invoicesView(), abonnements: subsView, support: supportView, compte: accountView,
     commander: () => (
       <>
         <p className="mb-5 text-[15px] text-nuit/60">Composez votre projet et envoyez-le. Nous vérifions tout, puis le devis arrive ici, prêt à être signé. Pour le sur mesure, nous vous appelons d&apos;abord.</p>
@@ -1289,7 +1344,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
               <label className="block text-sm font-semibold">Signature : tapez votre nom complet
                 <input name="sig" required minLength={2} maxLength={100} placeholder={me!.full_name} className="field mt-1.5 !text-xl italic" style={{ fontFamily: "'Segoe Script','Brush Script MT',cursive" }} />
               </label>
-              <label className="my-4 flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte ce devis. {t.once > 0 ? <>Un acompte de {fcfa(t.deposit)}{t.month ? ` et ${fcfa(t.month)} pour le premier mois` : ""} sera à régler.</> : <>Le premier mois ({fcfa(t.month)}) sera à régler.</>}</label>
+              <label className="my-4 flex gap-2.5 text-[13px] text-nuit/65"><input type="checkbox" required className="mt-0.5 accent-violet" /> J&apos;accepte ce devis. {t.once > 0 ? <>Un acompte de {fcfa(t.deposit)}{t.month ? ` et ${fcfa(t.month)} pour le premier mois` : ""} sera à régler.</> : <>Le premier mois ({fcfa(t.month)}) sera à régler.</>}{t.month > 0 && <> Ensuite, une facture de {fcfa(t.month)} est créée chaque mois{t.once > 0 ? " à partir de la mise en ligne" : ""}. Sans engagement : vous arrêtez quand vous voulez.</>}</label>
               <button disabled={busy} className="btn-violet w-full">Signer le devis</button>
             </form>
           ) : isTeam && q.status === "demande" ? (
@@ -1339,6 +1394,41 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
       const i = data!.invoices.find((x) => x.id === m.id);
       if (!i) return null;
       return <CashDialog inv={i} who={label(i.client_id)} busy={busy} onClose={close} onSave={(d) => run(() => act("payment.cash", { invoice: i.id, ...d }), "Espèces enregistrées, le reçu est disponible").then((ok) => ok && close())} />;
+    }
+    if (m.k === "substart") {
+      const s = data!.subscriptions.find((x) => x.id === m.id);
+      if (!s) return null;
+      return (
+        <Dialog title={s.status === "pause" ? "Reprendre l'abonnement" : "Démarrer l'abonnement"} onClose={close}>
+          <p className="text-sm"><b>{label(s.client_id)}</b> · {s.label} · {fcfa(s.amount)} par mois</p>
+          <form className="mt-4" onSubmit={(e) => {
+            e.preventDefault();
+            const next = String(new FormData(e.currentTarget).get("next"));
+            run(() => act("sub.start", { id: s.id, next }), "Abonnement actif, le client est prévenu").then((ok) => ok && close());
+          }}>
+            <label className="block text-sm font-semibold">Date de la prochaine facture
+              <input type="date" name="next" required min={T} defaultValue={s.status === "pause" ? T : nextMonth(T)} className="field mt-1.5" />
+            </label>
+            <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">Une facture part ensuite chaque mois à cette date. {s.status === "pause" ? "Les mois passés en pause ne sont pas facturés." : "Le premier mois est déjà compris dans la facture d'acompte. Si vous avez facturé d'autres mois à la main, choisissez une date après le dernier mois facturé."}</p>
+            <button disabled={busy} className="btn-violet mt-4 w-full">Activer la facturation</button>
+          </form>
+        </Dialog>
+      );
+    }
+    if (m.k === "substop") {
+      const s = data!.subscriptions.find((x) => x.id === m.id);
+      if (!s) return null;
+      const until = s.status === "actif" && s.next_date && s.next_date > T ? s.next_date : null;
+      return (
+        <Dialog title="Arrêter l'abonnement" onClose={close}>
+          <p className="text-[15px]">{isTeam && <b>{label(s.client_id)} · </b>}{s.label}, {fcfa(s.amount)} par mois.</p>
+          <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">{until ? <>Le service continue jusqu&apos;au <b>{fdate(until)}</b>, puis s&apos;arrête.</> : <>L&apos;arrêt est immédiat.</>} Plus aucune facture ne sera créée. Les factures déjà envoyées restent à payer. Pour recommencer plus tard, il faudra un nouveau devis.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button disabled={busy} className="btn-violet" onClick={() => run(() => act("sub.stop", { id: s.id }), "Abonnement arrêté").then((ok) => ok && close())}>Arrêter l&apos;abonnement</button>
+            <button className="btn-ghost" onClick={close}>Garder l&apos;abonnement</button>
+          </div>
+        </Dialog>
+      );
     }
     if (m.k === "howpay") {
       const i = data!.invoices.find((x) => x.id === m.id);

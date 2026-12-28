@@ -220,7 +220,8 @@ export async function maybeScan() {
 /* ---------- 4. Envoi après validation ---------- */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-async function sendMail(to: string, subject: string, body: string) {
+/** E-mail à un client, avec un lien vers son espace. */
+export async function sendMail(to: string, subject: string, body: string) {
   const key = process.env.RESEND_API_KEY;
   if (!key || !to) return false;
   const from = process.env.AUTH_EMAIL_FROM || process.env.DEVIS_EMAIL_FROM || "Euliorix <contact@euliorix.com>";

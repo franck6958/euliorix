@@ -3,8 +3,8 @@ import type { InValue } from "@libsql/client";
 import { currentUser, mfaPending, type Profile } from "@/lib/auth";
 import { afterAction } from "@/lib/notify";
 import { aiEnabled, maybeScan, scan, sendDraft } from "@/lib/assistant";
-import { createBalance, depositMissing } from "@/lib/billing";
-import { QUOTE_VALID_DAYS, STAGES, linesTotals, quoteExpired, quotePlan, type QuoteLine as FullLine } from "@/lib/platform";
+import { createBalance, depositMissing, maybeBill, startSubscription, startWithProject, stopSubscription } from "@/lib/billing";
+import { QUOTE_VALID_DAYS, STAGES, linesTotals, quoteExpired, quotePlan, quoteSubscription, type QuoteLine as FullLine } from "@/lib/platform";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
 import { ACCOUNTS, isCategory, type LedgerKind } from "@/lib/compta";
 import { guard, readJson, tooMany } from "@/lib/security";
@@ -31,7 +31,10 @@ export async function GET() {
   // Paiements en ligne restés en attente (client parti avant le retour) : on redemande leur état à SasPay.
   await recheckPending(team ? undefined : me.id).catch(() => undefined);
 
-  const [profiles, projects, events, deliverables, quotes, invoices, tickets, messages, leads, payments] = await Promise.all([
+  // Factures mensuelles : le serveur s'en charge toutes les heures ; ce passage rattrape un serveur resté endormi.
+  await maybeBill();
+
+  const [profiles, projects, events, deliverables, quotes, invoices, tickets, messages, leads, payments, subscriptions] = await Promise.all([
     team ? all<Profile>("select * from profiles order by created_at desc") : all<Profile>("select * from profiles where id = ?", [me.id]),
     all<Record<string, unknown>>(`select * from projects${mine} order by created_at desc`, a),
     all<Record<string, unknown>>(`select e.* from project_events e join projects p on p.id = e.project_id${team ? "" : " where p.client_id = ?"} order by e.created_at`, a),
@@ -42,6 +45,7 @@ export async function GET() {
     all<Record<string, unknown>>(`select m.* from messages m join tickets t on t.id = m.ticket_id${team ? "" : " where t.client_id = ?"} order by m.created_at`, a),
     team ? all<Record<string, unknown>>("select * from leads order by created_at desc") : Promise.resolve([]),
     all<Record<string, unknown>>(`select * from payments${mine} order by created_at`, a),
+    all<Record<string, unknown>>(`select * from subscriptions${mine} order by created_at desc`, a),
   ]);
   // Assistant IA (équipe seulement) : analyse automatique en arrière-plan, au plus toutes les 6 heures.
   const drafts = team ? await all<Record<string, unknown>>("select * from ai_drafts order by created_at desc limit 200") : [];
@@ -66,6 +70,7 @@ export async function GET() {
         const paid = ok.reduce((n, p) => n + Number(p.amount), 0);
         return { ...i, paid, status: paid > 0 && paid >= Number(i.amount) ? "payee" : "a_payer", payments: mine };
       }),
+      subscriptions,
       online: saspayEnabled(),
       testKey: team && saspayTestKey(),
       tickets: tickets.map((t) => ({ ...t, messages: messages.filter((m) => m.ticket_id === t.id).map((m) => ({ ...m, from_team: bool(m.from_team) })) })),
@@ -194,6 +199,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     const balance = stage >= live && Number(p.stage) < live ? await createBalance(p.id, true) : undefined;
     const r = await run("update projects set stage = ? where id = ? and stage = ?", [stage, p.id, p.stage]);
     if (!r.rowsAffected) throw new Refus("L'étape vient d'être modifiée. Actualisez la page.");
+    if (stage >= live && Number(p.stage) < live) await startWithProject(p.id);
     await event(p.id, `Étape « ${STAGE_NAMES[stage]} » commencée`);
     return { balance };
   },
@@ -332,6 +338,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     const ids = idList(b.ids);
     const marks = ids.map(() => "?").join(",");
     const r = await run(`update profiles set deleted_at = ? where id in (${marks}) and role = 'client' and deleted_at is null`, [now(), ...ids]);
+    await run(`update subscriptions set status = 'pause' where client_id in (${marks}) and status = 'actif'`, ids); // plus de facture ; à reprendre à la main après restauration
     await run(`delete from sessions where user_id in (${marks})`, ids); // déconnecte les clients mis à la corbeille
     return { count: r.rowsAffected };
   },
@@ -365,6 +372,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
       q(`delete from project_events where project_id in (select id from projects where client_id in (${m}))`),
       q(`delete from payments where client_id in (${m})`),
       q(`delete from invoices where client_id in (${m})`),
+      q(`delete from subscriptions where client_id in (${m})`),
       q(`delete from quotes where client_id in (${m})`),
       q(`delete from projects where client_id in (${m})`),
       q(`delete from sessions where user_id in (${m})`),
@@ -419,6 +427,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     if (String(b.sent ?? "") !== (q.sent_at ?? "")) throw new Refus("Ce devis vient d'être modifié. Actualisez la page et relisez-le avant de signer.");
 
     const plan = quotePlan(JSON.parse(q.lines) as FullLine[]);
+    const sub = quoteSubscription(JSON.parse(q.lines) as FullLine[]);
     const company = me.company || me.full_name || me.email || me.phone;
     const pid = plan.once > 0 ? uid() : null;
     const invoice = plan.first > 0 ? await nextNumber("FAC") : null;
@@ -437,6 +446,10 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
         sql: `insert into invoices(id, number, client_id, quote_id, kind, label, amount, due, created_at) select ?,?,?,?,'acompte',?,?,?,? where ${mine}`,
         args: [uid(), invoice, q.client_id, q.id, plan.once > 0 ? `Acompte 50 % · ${plan.main}${plan.month > 0 ? " + 1er mois" : ""}` : "Abonnement · 1er mois", plan.first, addDays(7), at, q.id, sig],
       }] : []),
+      ...(sub ? [{
+        sql: `insert into subscriptions(id, client_id, quote_id, project_id, label, amount, created_at) select ?,?,?,?,?,?,? where ${mine}`,
+        args: [uid(), q.client_id, q.id, pid, sub.label, sub.amount, at, q.id, sig],
+      }] : []),
       { sql: "update quotes set note = '' where id = ? and note = ?", args: [q.id, sig] },
     ], "write");
     if (!res[0].rowsAffected) throw new Refus("Ce devis vient d'être modifié ou signé. Actualisez la page.");
@@ -452,6 +465,19 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     if (!label) throw new Refus("Libellé manquant");
     if (!(await one("select id from profiles where id = ?", [String(b.client)]))) throw new Refus("Client introuvable");
     await run("insert into invoices(id, number, client_id, label, amount, due, created_at) values (?,?,?,?,?,?,?)", [uid(), await nextNumber("FAC"), String(b.client), label, amount, due, now()]);
+  },
+
+  /* ----- Abonnements ----- */
+  async "sub.start"(me, b) {
+    needTeam(me);
+    const next = String(b.next);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(next) || Number.isNaN(Date.parse(next)) || next < todayISO() || next > addDays(366)) throw new Refus("Choisissez une date à partir d'aujourd'hui, dans l'année.");
+    if (!(await startSubscription(String(b.id), next))) throw new Refus("Cet abonnement est déjà actif ou terminé.");
+  },
+  // Sans engagement : le client arrête quand il veut, l'équipe aussi.
+  async "sub.stop"(me, b) {
+    const team = me.role === "equipe";
+    if (!(await stopSubscription(String(b.id), team ? "equipe" : "client", team ? undefined : me.id))) throw new Refus("Abonnement introuvable, pas encore commencé ou déjà arrêté.");
   },
 
   /* ----- Paiements ----- */

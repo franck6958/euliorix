@@ -4,7 +4,7 @@
 // Le client crée ses paiements : l'équipe confirme (argent reçu) ou refuse (rien reçu) un dépôt signalé.
 // Seule exception : les espèces remises en main propre, que l'équipe enregistre elle-même.
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "./db";
-import { quotePlan, type QuoteLine } from "./platform";
+import { nextMonth, quotePlan, type QuoteLine } from "./platform";
 import { emailTeam, notifyTeam, notifyUser } from "./notify";
 import { logSecurity } from "./audit";
 
@@ -65,6 +65,12 @@ async function refreshInvoice(invoiceId: string) {
         sql: `update projects set start_date = ?, eta = ? where id = ? and stage = 0 and ${first}`,
         args: [todayISO(), addDays(quotePlan(JSON.parse(q.lines) as QuoteLine[]).days), q.project_id, invoiceId],
       }] : []),
+      // Abonnement sans projet : il commence quand son premier mois est payé (avec un projet, il commence à la mise en ligne).
+      {
+        sql: `update subscriptions set status = 'actif', start_date = ?, anchor_day = ?, next_date = ?
+              where status = 'attente' and project_id is null and quote_id = (select quote_id from invoices where id = ? and kind = 'acompte') and ${first}`,
+        args: [todayISO(), Number(todayISO().slice(8, 10)), nextMonth(todayISO()), invoiceId, invoiceId],
+      },
       { sql: "update invoices set status = 'payee', method = ?, paid_at = ? where id = ?", args: [last?.method ?? null, last?.verified_at ?? now(), invoiceId] },
     ], "write");
   } else {

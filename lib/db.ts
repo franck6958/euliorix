@@ -69,6 +69,21 @@ const SCHEMA = [
     method text,
     created_at text not null
   )`,
+  // Abonnements mensuels d'un devis signé. « next_date » : début du prochain mois à facturer ; « anchor_day » : jour de facturation.
+  `create table if not exists subscriptions (
+    id text primary key,
+    client_id text not null references profiles(id) on delete cascade,
+    quote_id text not null unique,
+    project_id text,
+    label text not null,
+    amount integer not null,
+    status text not null default 'attente' check (status in ('attente','actif','pause','arrete')),
+    anchor_day integer,
+    start_date text,
+    next_date text,
+    end_date text,
+    created_at text not null
+  )`,
   `create table if not exists tickets (
     id text primary key,
     client_id text not null references profiles(id) on delete cascade,
@@ -264,6 +279,10 @@ export function ensureSchema() {
       .then(() => db().execute("alter table invoices add column kind text").catch(() => undefined))
       .then(() => db().execute("update invoices set kind = 'acompte' where quote_id is not null and kind is null").catch(() => undefined))
       .then(() => db().execute("create unique index if not exists invoices_quote_kind on invoices(quote_id, kind)").catch(() => undefined))
+      // Facture mensuelle d'un abonnement : une seule par abonnement et par mois (« period » : premier jour du mois facturé).
+      .then(() => db().execute("alter table invoices add column subscription_id text").catch(() => undefined))
+      .then(() => db().execute("alter table invoices add column period text").catch(() => undefined))
+      .then(() => db().execute("create unique index if not exists invoices_sub_period on invoices(subscription_id, period)"))
       .then(() => undefined)
       .catch((e) => {
         ready = null;

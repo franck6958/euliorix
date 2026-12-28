@@ -151,6 +151,18 @@ export function quotePlan(lines: { name?: string; price: number; q: number; unit
   const days = Math.max(0, ...work.map((l) => Number(l.days) || 0)) || 14;
   return { once, month, main, days, first: deposit + month, balance: once - deposit };
 }
+/** Abonnement contenu dans un devis : libellé et montant par mois (null s'il n'y en a pas). */
+export function quoteSubscription(lines: { name: string; price: number; q: number; unit: Unit }[]) {
+  const monthly = lines.filter((l) => l.unit === "mois" && l.price * l.q > 0);
+  if (!monthly.length) return null;
+  return { label: monthly.map((l) => l.name + (l.q > 1 ? ` × ${l.q}` : "")).join(" + ").slice(0, 150), amount: linesTotals(monthly).month };
+}
+/** Même jour le mois suivant ; le dernier jour du mois s'il est plus court (31 janvier, 28 février, 31 mars…). */
+export function nextMonth(iso: string, anchorDay = Number(iso.slice(8, 10))) {
+  const [y, m] = iso.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(anchorDay, last))).toISOString().slice(0, 10);
+}
 export function linesTotals(lines: { price: number; q: number; unit: Unit; from?: boolean }[]) {
   let once = 0;
   let month = 0;
