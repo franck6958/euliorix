@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, Loader2, Plus } from "lucide-react";
+import {
+  AlertCircle, AppWindow, ArrowLeft, ArrowRight, Box, Cctv, Check, CheckCircle2, ClipboardList, Globe, LayoutTemplate, Loader2, Megaphone, Palette, Plus,
+  ShieldCheck, ShoppingBag, Smartphone, Sparkles, Store, type LucideIcon,
+} from "lucide-react";
 import { budgets, delays, projectTypes, sectorGroups } from "@/lib/data";
 import { Sparkle } from "@/components/Sparkle";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
@@ -18,6 +21,14 @@ const IDEAS = [
   "Je n'ai pas encore de nom de domaine.",
   "Je veux être contacté(e) sur WhatsApp.",
 ];
+
+/** Icône de chaque type de projet, reconnue au début de son nom (les valeurs envoyées restent celles de `projectTypes`). */
+const ICONS: [string, LucideIcon][] = [
+  ["Site web vitrine", Globe], ["Site dynamique", LayoutTemplate], ["Boutique", ShoppingBag], ["Site métier", Store], ["Application de gestion", ClipboardList],
+  ["Site immersif", Box], ["Application web", AppWindow], ["Application mobile", Smartphone], ["Design", Palette], ["Sécurisation", ShieldCheck],
+  ["Communication", Megaphone], ["Vidéosurveillance", Cctv],
+];
+const iconOf = (o: string) => ICONS.find(([k]) => o.startsWith(k))?.[1] ?? Sparkles;
 
 /** Le formulaire tient en 3 courtes étapes, une seule visible à la fois. */
 const STEPS = [
@@ -166,7 +177,7 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
       </ol>
 
       <div className="mt-7">
-        <Step n={step + 1} title={STEPS[step].title} hint={STEPS[step].hint} />
+        {step > 0 && <p className="mb-5 text-[14px] text-nuit/60">{STEPS[step].hint}</p>}
 
         {nErr > 0 && (
           <p role="alert" className="mb-5 flex items-start gap-2.5 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
@@ -176,12 +187,10 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
         )}
 
         {/* Étape 1 : le projet. Les étapes cachées restent dans le formulaire, leurs réponses sont gardées. */}
-        <div hidden={step !== 0} className="space-y-6">
-          <Choices name="projectType" label="Ce dont vous avez besoin" options={projectTypes} defaultValue={defaultType} error={errors.projectType} onPick={() => clear("projectType")} />
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Choices name="budget" label="Votre budget" optional compact options={budgets} />
-            <Choices name="delay" label="Pour quand ?" optional compact options={delays} />
-          </div>
+        <div hidden={step !== 0} className="space-y-5">
+          <Choices name="projectType" label="De quoi avez-vous besoin ?" options={projectTypes} defaultValue={defaultType} error={errors.projectType} onPick={() => clear("projectType")} />
+          <Choices name="budget" label="Votre budget en FCFA" optional compact="grid-cols-2 sm:grid-cols-3" options={budgets} />
+          <Choices name="delay" label="Pour quand ?" optional compact="grid-cols-2 sm:grid-cols-4" options={delays} />
         </div>
 
         {/* Étape 2 : l'idée */}
@@ -283,18 +292,6 @@ export function QuoteForm({ initialMessage = "", initialOffer }: { initialMessag
 
 const fieldCls = (err?: string) => `field !py-3.5 !text-base ${err ? "!border-red-400 !bg-red-50/40" : ""}`;
 
-function Step({ n, title, hint }: { n: number; title: string; hint: string }) {
-  return (
-    <div className="mb-5 flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet font-display text-base font-extrabold text-white">{n}</span>
-        <span>
-          <span className="block font-display text-lg font-bold text-nuit">{title}</span>
-          <span className="block text-[13px] text-nuit/55">{hint}</span>
-        </span>
-    </div>
-  );
-}
-
 function Field({ id, label, help, error, children }: { id: string; label: string; help?: string; error?: string; children: React.ReactNode }) {
   return (
     <div data-field={id}>
@@ -309,33 +306,44 @@ function FieldError({ children }: { children: React.ReactNode }) {
   return <p className="mt-1.5 flex items-start gap-1.5 text-[13px] font-medium text-red-700"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{children}</p>;
 }
 
-/** Choix en grandes cases à toucher, plus simple qu'une liste déroulante. */
+/** Choix à toucher : tuiles avec icône, ou petites cases alignées (`compact` : colonnes de la grille). */
 function Choices({ name, label, options, defaultValue = "", optional, compact, error, onPick }: {
-  name: string; label: string; options: string[]; defaultValue?: string; optional?: boolean; compact?: boolean; error?: string; onPick?: () => void;
+  name: string; label: string; options: string[]; defaultValue?: string; optional?: boolean; compact?: string; error?: string; onPick?: () => void;
 }) {
   const [val, setVal] = useState(defaultValue);
   return (
     <div data-field={name} role="radiogroup" aria-label={label}>
-      <p className="mb-2 font-display text-[15px] font-semibold text-violet">
+      <p className="mb-2 flex items-baseline gap-1.5 font-display text-[15px] font-semibold text-violet">
         {label} {optional && <span className="font-sans text-[13px] font-normal text-nuit/45">(facultatif)</span>}
+        {optional && val && <button type="button" onClick={() => setVal("")} className="ml-auto font-sans text-[13px] font-semibold text-nuit/50 hover:text-violet">Effacer</button>}
       </p>
-      <div className={compact ? "flex flex-wrap gap-2" : "grid grid-cols-2 gap-2 lg:grid-cols-3"}>
+      <div className={`grid gap-2 ${compact ?? "grid-cols-3 sm:grid-cols-4"}`}>
         {options.map((o) => {
           const on = val === o;
+          const tone = `border-2 bg-white cursor-pointer transition-all duration-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet/40 ${on ? "!border-spark !bg-[#8A35A0] font-semibold !text-white shadow-lg shadow-violet/30" : error ? "border-red-300 hover:border-violet-300" : "border-violet-100 hover:border-violet-300"}`;
+          const input = <input type="radio" name={name} value={o} checked={on} onChange={() => { setVal(o); onPick?.(); }} className="sr-only" />;
+          if (compact) {
+            return (
+              <label key={o} className={`relative flex min-h-11 items-center justify-center rounded-xl px-2 py-2 text-center text-[13px] leading-tight sm:text-[13.5px] ${tone}`}>
+                {input}{o.replace(" FCFA", "").replace(/(\d) (?=\d)/g, "$1\u00A0")}
+              </label>
+            );
+          }
+          // « Site métier (restaurant, hôtel…) » : le nom en grand, la précision en petit dessous.
+          const [, title, detail] = o.match(/^(.*?)(?: \((.*)\))?$/)!;
+          const I = iconOf(o);
+          const wide = o.startsWith("Autre");
           return (
-            <label key={o} className={`flex cursor-pointer items-center transition-all ${compact ? "gap-2 rounded-full px-3.5 py-2 text-[13.5px]" : "gap-2.5 rounded-xl odd:last:col-span-full px-3 py-2.5 text-[13.5px] leading-snug sm:text-[14.5px]"} border-2 bg-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet/40 ${on ? "border-violet bg-lavande/50 font-semibold text-violet" : error ? "border-red-300 hover:border-violet-300" : "border-violet-100 hover:border-violet-300"}`}>
-              <input type="radio" name={name} value={o} checked={on} onChange={() => { setVal(o); onPick?.(); }} className="sr-only" />
-              {(!compact || on) && (
-                <span className={`flex shrink-0 items-center justify-center rounded-full border-2 transition-colors ${compact ? "h-4 w-4" : "h-5 w-5"} ${on ? "border-violet bg-violet text-white" : "border-violet-200"}`}>
-                  {on && <Check className={compact ? "h-2.5 w-2.5" : "h-3 w-3"} strokeWidth={3.5} />}
-                </span>
-              )}
-              <span className="min-w-0">{o.replace(/(\d) (?=\d)/g, "$1 ").replace("Vidéosurveillance", "Vidéo\u00ADsurveillance").replace("Communication", "Communi\u00ADcation")}</span>
+            <label key={o} title={o} className={`group relative flex items-center rounded-2xl ${wide ? "col-span-full min-h-12 justify-center gap-2.5 px-3 py-2" : "flex-col justify-center px-1.5 py-3 text-center hover:-translate-y-0.5"} ${tone}`}>
+              {input}
+              <I aria-hidden className={`shrink-0 transition-transform duration-200 group-hover:scale-110 ${wide ? "h-5 w-5" : "mb-1.5 h-6 w-6"}`} strokeWidth={1.75} />
+              <span className="max-w-full text-[12px] font-semibold leading-tight sm:text-[13.5px]" lang="fr">{title.replace("Vidéosurveillance", "Vidéo\u00ADsurveillance").replace("Communication", "Communi\u00ADcation")}</span>
+              {detail && <span className="mt-0.5 hidden text-[11.5px] leading-tight opacity-65 sm:block">{detail}</span>}
+              {on && <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-spark text-nuit"><Check className="h-3 w-3" strokeWidth={3.5} /></span>}
             </label>
           );
         })}
       </div>
-      {optional && val && <button type="button" onClick={() => setVal("")} className="mt-1.5 text-[13px] font-semibold text-nuit/50 hover:text-violet">Effacer mon choix</button>}
       {error && <FieldError>{error}</FieldError>}
     </div>
   );

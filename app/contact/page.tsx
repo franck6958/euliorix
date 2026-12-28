@@ -31,7 +31,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
               <span className="text-[15px] leading-tight"><span className="block font-display font-bold">Plus rapide : WhatsApp</span><span className="text-[13px] text-white/90">Écrivez-nous directement</span></span>
             </a>
             <h2 className="text-2xl font-bold">Demande de devis</h2>
-            <p className="mt-2 text-[15px] text-nuit/70">Les champs marqués d&apos;un * sont obligatoires. Comptez 2 minutes.</p>
+            <p className="mt-2 text-[15px] text-nuit/70">Trois petites étapes, 2 minutes en tout. C&apos;est gratuit.</p>
             <QuoteForm initialMessage={initialMessage} initialOffer={offre ?? service} />
           </div>
 
