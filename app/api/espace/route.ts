@@ -3,7 +3,7 @@ import type { InValue } from "@libsql/client";
 import { currentUser, mfaPending, type Profile } from "@/lib/auth";
 import { afterAction } from "@/lib/notify";
 import { aiEnabled, maybeScan, scan, sendDraft } from "@/lib/assistant";
-import { createBalance, depositMissing, maybeBill, startSubscription, startWithProject, stopSubscription } from "@/lib/billing";
+import { MAX_LATE, createBalance, depositMissing, lateMonths, maybeBill, startSubscription, startWithProject, stopSubscription } from "@/lib/billing";
 import { QUOTE_VALID_DAYS, STAGES, linesTotals, quoteExpired, quotePlan, quoteSubscription, type QuoteLine as FullLine } from "@/lib/platform";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
 import { ACCOUNTS, isCategory, type LedgerKind } from "@/lib/compta";
@@ -472,6 +472,9 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     needTeam(me);
     const next = String(b.next);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(next) || Number.isNaN(Date.parse(next)) || next < todayISO() || next > addDays(366)) throw new Refus("Choisissez une date à partir d'aujourd'hui, dans l'année.");
+    // Sinon la facturation se remettrait aussitôt en pause, alors que le client vient d'être prévenu de la reprise.
+    const late = await lateMonths(String(b.id));
+    if (late >= MAX_LATE) throw new Refus(`Ce client doit encore ${late} mensualités. Enregistrez d'abord ses paiements, puis reprenez l'abonnement.`);
     if (!(await startSubscription(String(b.id), next))) throw new Refus("Cet abonnement est déjà actif ou terminé.");
   },
   // Sans engagement : le client arrête quand il veut, l'équipe aussi.

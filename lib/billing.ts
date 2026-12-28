@@ -84,6 +84,14 @@ export async function startWithProject(projectId: string) {
   if (r.rowsAffected) await notifyUser(s.client_id, "factures", "Votre abonnement commence", `${s.label}. Le premier mois est déjà compris, prochaine facture le ${frDate(next)}.`, "abonnements");
 }
 
+/** Nombre de mensualités de cet abonnement dont l'échéance est passée sans être entièrement payées. */
+export async function lateMonths(id: string) {
+  const r = await one<{ n: number }>(
+    `select count(*) as n from invoices i where i.subscription_id = ? and i.due < ?
+       and i.amount > coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.status = 'verifie'), 0)`, [id, todayISO()]);
+  return Number(r?.n ?? 0);
+}
+
 /** L'équipe démarre ou reprend un abonnement, en choisissant la date de la prochaine facture (rien n'est facturé avant). */
 export async function startSubscription(id: string, next: string) {
   const r = await run(
@@ -129,14 +137,12 @@ export async function billDue() {
   let created = 0;
   for (const s of subs) {
     try {
-      const late = await one<{ n: number }>(
-        `select count(*) as n from invoices i where i.subscription_id = ? and i.due < ?
-           and i.amount > coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.status = 'verifie'), 0)`, [s.id, t]);
-      if (Number(late?.n ?? 0) >= MAX_LATE) {
+      const late = await lateMonths(s.id);
+      if (late >= MAX_LATE) {
         const r = await run("update subscriptions set status = 'pause' where id = ? and status = 'actif'", [s.id]);
         if (r.rowsAffected) {
           const title = `Abonnement en pause : ${s.company || s.full_name || s.email}`;
-          const body = `${s.label} : ${late!.n} mensualités impayées, plus rien n'est facturé. Contactez le client, puis reprenez ou arrêtez l'abonnement.`;
+          const body = `${s.label} : ${late} mensualités impayées, plus rien n'est facturé. Contactez le client, puis reprenez ou arrêtez l'abonnement.`;
           await notifyTeam("factures", title, body, "abonnements");
           await emailTeam(`Euliorix : ${title}`, body);
         }
