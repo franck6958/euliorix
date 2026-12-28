@@ -16,10 +16,10 @@ export default function MentionsLegales() {
         <li>Téléphone : {site.phone}</li>
         <li>WhatsApp : {site.whatsapp}</li>
         <li>E-mail : <a href={`mailto:${site.email}`}>{site.email}</a></li>
-        <li>Responsable de la publication : à compléter</li>
+        <li>Responsable de la publication : Euliorix</li>
       </ul>
       <h2>Hébergement</h2>
-      <p>Le site est hébergé par Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis (vercel.com).</p>
+      <p>Le site est hébergé par Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Chypre (hostinger.com).</p>
       <h2>Propriété intellectuelle</h2>
       <p>
         Les textes, le logo, la charte graphique et les éléments visuels de ce site appartiennent à Euliorix. L&apos;identité visuelle a été
