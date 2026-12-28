@@ -41,15 +41,16 @@ export async function balance(invoiceId: string) {
   // Seul l'argent réellement reçu compte : la somme des paiements vérifiés, jamais le statut écrit sur la facture.
   const r = await one<{ paid: number }>("select coalesce(sum(amount), 0) as paid from payments where invoice_id = ? and status = 'verifie'", [invoiceId]);
   const paid = Number(r?.paid ?? 0);
-  return { inv, paid, left: Math.max(0, Number(inv.amount) - paid) };
+  return { inv, paid, left: inv.status === "annulee" ? 0 : Math.max(0, Number(inv.amount) - paid) };
 }
 
 /**
  * Met la facture à jour (payée ou non) d'après ses paiements vérifiés.
  * Quand l'acompte d'un devis vient d'être réglé, le projet démarre : ses dates partent de ce jour, pas de la signature.
  */
-async function refreshInvoice(invoiceId: string) {
+export async function refreshInvoice(invoiceId: string) {
   const { inv, paid } = await balance(invoiceId);
+  if (inv.status === "annulee") return; // annulée : seule l'équipe peut la réactiver
   const last = await one<{ method: string; verified_at: string }>("select method, verified_at from payments where invoice_id = ? and status = 'verifie' order by verified_at desc limit 1", [invoiceId]);
   if (paid > 0 && paid >= Number(inv.amount)) {
     const q = await one<{ project_id: string; lines: string; kind: string }>(
@@ -85,6 +86,7 @@ async function refreshInvoice(invoiceId: string) {
 export async function checkAmount(invoiceId: string, amount: number, reserve = false) {
   const b = await balance(invoiceId);
   if (!Number.isFinite(amount) || amount < MIN_PAYMENT) throw new PayError(`Le montant minimum est de ${MIN_PAYMENT} FCFA.`);
+  if (b.inv.status === "annulee") throw new PayError("Cette facture a été annulée : il n'y a plus rien à payer.");
   if (b.left <= 0) throw new PayError("Cette facture est déjà entièrement payée.");
   if (amount > b.left) throw new PayError(`Le montant dépasse le reste à payer (${b.left.toLocaleString("fr-FR")} FCFA).`);
   if (reserve) {
@@ -102,10 +104,13 @@ export async function checkAmount(invoiceId: string, amount: number, reserve = f
 /** Enregistre un paiement, toujours en attente de confirmation. Renvoie son identifiant. */
 export async function addPayment(p: { invoiceId: string; clientId: string; amount: number; method: string; channel: "manuel" | "saspay"; note?: string; reference?: string; idem?: string }) {
   const id = uid();
-  await run(
-    "insert into payments(id, invoice_id, client_id, amount, method, channel, status, reference, note, created_at, idem) values (?,?,?,?,?,?,'en_attente',?,?,?,?)",
-    [id, p.invoiceId, p.clientId, Math.round(p.amount), p.method, p.channel, p.reference ?? null, (p.note || "").slice(0, 300), now(), p.idem ?? null],
+  // La facture a pu être annulée à l'instant : rien ne s'enregistre alors.
+  const r = await run(
+    `insert into payments(id, invoice_id, client_id, amount, method, channel, status, reference, note, created_at, idem)
+     select ?,?,?,?,?,?,'en_attente',?,?,?,? where exists (select 1 from invoices where id = ? and status <> 'annulee')`,
+    [id, p.invoiceId, p.clientId, Math.round(p.amount), p.method, p.channel, p.reference ?? null, (p.note || "").slice(0, 300), now(), p.idem ?? null, p.invoiceId],
   );
+  if (!r.rowsAffected) throw new PayError("Cette facture vient d'être annulée : il n'y a plus rien à payer.");
   return id;
 }
 
@@ -120,10 +125,12 @@ export async function markVerified(paymentId: string, by: string) {
     await notifyUser(p.client_id, "factures", "Paiement confirmé", `${Number(p.amount).toLocaleString("fr-FR")} FCFA reçus, merci ! Votre reçu est disponible.`, "factures");
     // Deux paiements ont abouti pour la même somme : l'argent est bien là, l'équipe doit rembourser ou reporter la différence.
     const b = await balance(p.invoice_id);
-    const over = Math.min(b.paid - Number(b.inv.amount), Number(p.amount));
+    // Paiement en ligne confirmé après l'annulation de la facture : tout est en trop.
+    const cancelled = b.inv.status === "annulee";
+    const over = Math.min(b.paid - (cancelled ? 0 : Number(b.inv.amount)), Number(p.amount));
     if (over > 0) {
-      const title = `Trop-perçu : ${fcfaText(over)} sur la facture ${b.inv.number}`;
-      const body = "Le client a payé plus que le montant de la facture. Remboursez-le ou convenez avec lui d'un report.";
+      const title = cancelled ? `Paiement reçu sur la facture annulée ${b.inv.number} : ${fcfaText(over)}` : `Trop-perçu : ${fcfaText(over)} sur la facture ${b.inv.number}`;
+      const body = cancelled ? "Le client a payé une facture que vous avez annulée. Remboursez-le, ou réactivez la facture." : "Le client a payé plus que le montant de la facture. Remboursez-le ou convenez avec lui d'un report.";
       await notifyTeam("factures", title, body, "factures");
       await emailTeam(`Euliorix : ${title}`, body);
     }

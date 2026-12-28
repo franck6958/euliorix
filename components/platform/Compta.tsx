@@ -123,7 +123,7 @@ export function ComptaView({
   const accounts = ACCOUNTS.map((a) => ({ a, v: ops.filter((o) => o.method === a).reduce((n, o) => n + (o.kind === "entree" ? o.amount : -o.amount), 0) }));
 
   /* ----- Argent à venir : factures pas encore réglées ----- */
-  const due = invoices.filter((i) => i.amount - i.paid > 0).sort((a, b) => a.due.localeCompare(b.due));
+  const due = invoices.filter((i) => i.status !== "annulee" && i.amount - i.paid > 0).sort((a, b) => a.due.localeCompare(b.due));
   const dueSum = due.reduce((n, i) => n + (i.amount - i.paid), 0);
   const today = new Date().toISOString().slice(0, 10);
 

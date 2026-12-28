@@ -283,6 +283,9 @@ export function ensureSchema() {
       .then(() => db().execute("alter table invoices add column subscription_id text").catch(() => undefined))
       .then(() => db().execute("alter table invoices add column period text").catch(() => undefined))
       .then(() => db().execute("create unique index if not exists invoices_sub_period on invoices(subscription_id, period)"))
+      // Facture annulée (statut « annulee ») : date et motif, montré au client.
+      .then(() => db().execute("alter table invoices add column cancelled_at text").catch(() => undefined))
+      .then(() => db().execute("alter table invoices add column cancel_reason text not null default ''").catch(() => undefined))
       .then(() => undefined)
       .catch((e) => {
         ready = null;

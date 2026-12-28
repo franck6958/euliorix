@@ -3,7 +3,7 @@ import type { InValue } from "@libsql/client";
 import { currentUser, mfaPending, type Profile } from "@/lib/auth";
 import { afterAction } from "@/lib/notify";
 import { aiEnabled, maybeScan, scan, sendDraft } from "@/lib/assistant";
-import { MAX_LATE, createBalance, depositMissing, lateMonths, maybeBill, startSubscription, startWithProject, stopSubscription } from "@/lib/billing";
+import { MAX_LATE, cancelInvoice, createBalance, depositMissing, lateMonths, maybeBill, restoreInvoice, startSubscription, startWithProject, stopSubscription } from "@/lib/billing";
 import { QUOTE_VALID_DAYS, STAGES, linesTotals, quoteExpired, quotePlan, quoteSubscription, type QuoteLine as FullLine } from "@/lib/platform";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "@/lib/db";
 import { ACCOUNTS, isCategory, type LedgerKind } from "@/lib/compta";
@@ -68,7 +68,7 @@ export async function GET() {
         const ok = mine.filter((p) => p.status === "verifie");
         // Payée = l'argent vérifié couvre la facture. Le statut est recalculé ici, jamais repris tel quel.
         const paid = ok.reduce((n, p) => n + Number(p.amount), 0);
-        return { ...i, paid, status: paid > 0 && paid >= Number(i.amount) ? "payee" : "a_payer", payments: mine };
+        return { ...i, paid, status: i.status === "annulee" ? "annulee" : paid > 0 && paid >= Number(i.amount) ? "payee" : "a_payer", payments: mine };
       }),
       subscriptions,
       online: saspayEnabled(),
@@ -466,6 +466,18 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     if (!(await one("select id from profiles where id = ?", [String(b.client)]))) throw new Refus("Client introuvable");
     await run("insert into invoices(id, number, client_id, label, amount, due, created_at) values (?,?,?,?,?,?,?)", [uid(), await nextNumber("FAC"), String(b.client), label, amount, due, now()]);
   },
+  // Une facture n'est jamais effacée : elle reste dans la liste, annulée, avec son motif.
+  async "invoice.cancel"(me, b) {
+    needTeam(me);
+    const reason = txt(b.reason, 200);
+    if (reason.length < 3) throw new Refus("Indiquez le motif : le client le verra.");
+    const refusal = await cancelInvoice(String(b.id), reason);
+    if (refusal) throw new Refus(refusal);
+  },
+  async "invoice.restore"(me, b) {
+    needTeam(me);
+    if (!(await restoreInvoice(String(b.id)))) throw new Refus("Cette facture n'est pas annulée.");
+  },
 
   /* ----- Abonnements ----- */
   async "sub.start"(me, b) {
@@ -474,7 +486,7 @@ const ACTIONS: Record<string, (me: Profile, b: Body) => Promise<Record<string, u
     if (!/^\d{4}-\d{2}-\d{2}$/.test(next) || Number.isNaN(Date.parse(next)) || next < todayISO() || next > addDays(366)) throw new Refus("Choisissez une date à partir d'aujourd'hui, dans l'année.");
     // Sinon la facturation se remettrait aussitôt en pause, alors que le client vient d'être prévenu de la reprise.
     const late = await lateMonths(String(b.id));
-    if (late >= MAX_LATE) throw new Refus(`Ce client doit encore ${late} mensualités. Enregistrez d'abord ses paiements, puis reprenez l'abonnement.`);
+    if (late >= MAX_LATE) throw new Refus(`Ce client doit encore ${late} mensualités. Enregistrez ses paiements ou annulez ces factures, puis reprenez l'abonnement.`);
     if (!(await startSubscription(String(b.id), next))) throw new Refus("Cet abonnement est déjà actif ou terminé.");
   },
   // Sans engagement : le client arrête quand il veut, l'équipe aussi.

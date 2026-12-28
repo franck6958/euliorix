@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Activity, ArrowLeft, ArrowRight, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
+  Activity, ArrowLeft, ArrowRight, Ban, Camera, Check, Clock, CreditCard, ExternalLink, Eye, FileText, Folder, Home, Inbox, LayoutGrid, LogOut, Mail, MessageCircle,
   Pencil, Phone, PiggyBank, Plus, Printer, Receipt, RefreshCw, Repeat, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, User as UserIcon, Users, Wallet, X,
 } from "lucide-react";
 import { site, whatsappUrl } from "@/lib/data";
@@ -25,7 +25,7 @@ type Deliverable = { id: string; project_id: string; name: string; url: string; 
 type Project = { id: string; client_id: string; name: string; stage: number; start_date: string; eta: string | null; mods_left: number; created_at: string; project_events: PEvent[]; deliverables: Deliverable[] };
 type Quote = { id: string; number: string; client_id: string; status: "demande" | "a_signer" | "signe" | "refuse"; lines: QuoteLine[]; signer: string | null; signed_at: string | null; project_id: string | null; created_at: string; sent_at?: string | null; note?: string };
 type Payment = { id: string; number: string | null; invoice_id: string; client_id: string; amount: number; method: string; channel: string; status: "en_attente" | "verifie" | "refuse"; note: string; reference?: string | null; created_at: string; verified_at: string | null };
-type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; kind?: "acompte" | "solde" | "abonnement" | null; subscription_id?: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee"; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
+type Invoice = { id: string; number: string; client_id: string; quote_id: string | null; kind?: "acompte" | "solde" | "abonnement" | null; subscription_id?: string | null; label: string; amount: number; due: string; status: "a_payer" | "payee" | "annulee"; cancelled_at?: string | null; cancel_reason?: string; paid_at: string | null; method: string | null; created_at: string; paid: number; payments: Payment[] };
 type Subscription = { id: string; client_id: string; quote_id: string; project_id: string | null; label: string; amount: number; status: "attente" | "actif" | "pause" | "arrete"; start_date: string | null; next_date: string | null; end_date: string | null };
 type Msg = { id: string; ticket_id: string; author_id: string; from_team: boolean; body: string; created_at: string };
 type Ticket = { id: string; client_id: string; subject: string; status: "ouvert" | "resolu"; created_at: string; messages: Msg[] };
@@ -41,6 +41,7 @@ type Modal =
   | { k: "cash"; id: string }
   | { k: "substart"; id: string }
   | { k: "substop"; id: string }
+  | { k: "cancelinv"; id: string }
   | { k: "howpay"; id: string }
   | { k: "receipt"; id: string }
   | { k: "payments"; id: string }
@@ -60,7 +61,7 @@ const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : "");
 const sumOf = (xs: { amount: number }[]) => xs.reduce((n, x) => n + x.amount, 0);
 /** Total payé (paiements vérifiés) et reste à payer. */
 const paidOf = (xs: Invoice[]) => xs.reduce((n, x) => n + x.paid, 0);
-const leftOf = (i: Invoice) => Math.max(0, i.amount - i.paid);
+const leftOf = (i: Invoice) => i.status === "annulee" ? 0 : Math.max(0, i.amount - i.paid);
 const leftSum = (xs: Invoice[]) => xs.reduce((n, x) => n + leftOf(x), 0);
 /** Moyens de paiement en ligne (SasPay) et hors ligne. */
 const ONLINE = [
@@ -279,8 +280,11 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   // Le nombre affiché devant chaque rubrique = ses notifications non lues.
   for (const it of nav) it.n = notif.unread[it.v] || 0;
 
+  /** Factures encore valables : les annulées ne comptent dans aucun total. */
+  const live = data.invoices.filter((i) => i.status !== "annulee");
   const invoiceBadge = (i: Invoice) =>
-    i.status === "payee" ? <Badge tone="ok">Payée</Badge>
+    i.status === "annulee" ? <Badge tone="mut">Annulée</Badge>
+      : i.status === "payee" ? <Badge tone="ok">Payée</Badge>
       : pendingOf(i).length > 0 ? <Badge tone="warn">{isTeam ? "À vérifier" : "En vérification"}</Badge>
       : onlineNow(i) ? <Badge tone="info">Paiement en cours</Badge>
       : i.due < T ? <Badge tone="err">En retard</Badge>
@@ -294,12 +298,16 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
     const i = q && data.invoices.find((x) => x.quote_id === q.id && x.kind !== "solde");
     return Boolean(i && i.status !== "payee");
   };
+  const depositOff = (p: Project) => {
+    const q = data.quotes.find((x) => x.project_id === p.id);
+    return Boolean(q && data.invoices.some((x) => x.quote_id === q.id && x.kind !== "solde" && x.status === "annulee"));
+  };
   /** Où en est le solde du devis de ce projet, une fois en ligne : pas encore facturé, facturé mais pas reçu, ou rien à signaler. */
   const balanceState = (p: Project): "a_facturer" | "a_payer" | null => {
     const q = data.quotes.find((x) => x.project_id === p.id && x.status === "signe");
     if (!q || p.stage < STAGES.indexOf("Mise en ligne") || quotePlan(q.lines).balance <= 0) return null;
     const i = data.invoices.find((x) => x.quote_id === q.id && x.kind === "solde");
-    return !i ? "a_facturer" : i.status !== "payee" ? "a_payer" : null;
+    return !i ? "a_facturer" : i.status === "a_payer" ? "a_payer" : null;
   };
   /** Abonnement que l'équipe doit démarrer ou débloquer elle-même : en pause, ou signé avant la facturation automatique. */
   const subToHandle = (s: Subscription) => {
@@ -365,7 +373,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   /** Colonne de droite : tendance des paiements, prochaine échéance, puis demandes du site (équipe) ou avancement (client). */
   function widgets(): WidgetsData {
     const items = data!.invoices.flatMap((i) => i.payments.filter((p) => p.status === "verifie").map((p) => ({ d: p.verified_at || p.created_at, n: p.amount })));
-    const i = data!.invoices.filter((x) => x.status !== "payee").sort((a, b) => a.due.localeCompare(b.due))[0];
+    const i = live.filter((x) => x.status !== "payee").sort((a, b) => a.due.localeCompare(b.due))[0];
     const p = data!.projects[0];
     return {
       fmt: fcfa,
@@ -382,14 +390,14 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
   }
 
   function teamDash() {
-    const billed = sumOf(data!.invoices);
+    const billed = sumOf(live);
     const cashed = paidOf(data!.invoices);
     const late = data!.invoices.filter((i) => i.status === "a_payer" && i.due < T);
     const deposits = data!.invoices.filter((i) => pendingOf(i).length > 0);
     const toPrepare = data!.quotes.filter((q) => q.status === "demande");
     const newLeads = data!.leads.filter((l) => l.status === "nouveau" && !l.deleted_at);
     const waiting = data!.tickets.filter((t) => t.status === "ouvert" && !t.messages.at(-1)?.from_team);
-    const unpaid = data!.invoices.filter((i) => i.status !== "payee").sort((a, b) => a.due.localeCompare(b.due));
+    const unpaid = live.filter((i) => i.status !== "payee").sort((a, b) => a.due.localeCompare(b.due));
     const open = data!.projects.filter((p) => p.stage < STAGES.length - 1);
     const held = open.filter(awaitsDeposit).length;
     const subs = data!.subscriptions.filter(subToHandle);
@@ -398,8 +406,8 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
       <>
         {data!.testKey && <p role="alert" className="mb-4 rounded-xl bg-spark/15 px-4 py-3 text-sm"><b>Paiement en ligne désactivé :</b> la clé SasPay installée est une clé de test. Remplacez-la par votre clé réelle (sk_live_…) dans Hostinger.</p>}
         <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-4">
-          <Kpi accent label="Facturé" value={fcfa(billed)} sub={`${data!.invoices.length} facture${data!.invoices.length > 1 ? "s" : ""}, payées ou non`} />
-          <Kpi label="Argent reçu" value={fcfa(cashed)} sub={cashed ? `Confirmé · ${Math.round((cashed / billed) * 100)} % du facturé` : "Aucun paiement confirmé"} />
+          <Kpi accent label="Facturé" value={fcfa(billed)} sub={`${live.length} facture${live.length > 1 ? "s" : ""}, payées ou non`} />
+          <Kpi label="Argent reçu" value={fcfa(cashed)} sub={cashed ? `Confirmé${billed ? ` · ${Math.round((cashed / billed) * 100)} % du facturé` : ""}` : "Aucun paiement confirmé"} />
           <Kpi label="Reste à recevoir" value={fcfa(leftSum(unpaid))} sub={late.length ? `${late.length} en retard` : unpaid.length ? `${unpaid.length} en attente, aucun retard` : "Tout est payé"} />
           <Kpi label="Projets en cours" value={open.length - held} sub={held ? `+ ${held} en attente d'acompte` : `${data!.profiles.filter((p) => p.role === "client" && !p.deleted_at).length} client(s)`} />
         </div>
@@ -568,7 +576,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
             </div>
             <Progress value={Math.round((p.stage / (STAGES.length - 1)) * 100)} />
             <Stages stage={p.stage} />
-            {awaitsDeposit(p) && <p className="mt-5 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">{isTeam ? <><b>Acompte non reçu.</b> Le devis est signé, mais le client n&apos;a pas encore payé. Le projet pourra avancer dès que son paiement sera confirmé.</> : <><b>Votre projet démarre dès réception de l&apos;acompte.</b> Vous pouvez le payer dans « Factures ».</>}</p>}
+            {awaitsDeposit(p) && <p className="mt-5 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">{depositOff(p) ? <><b>Facture d&apos;acompte annulée.</b> {isTeam ? "Le projet est bloqué. Pour le relancer, réactivez la facture dans « Factures »." : "Le projet est en attente. Écrivez-nous pour en parler."}</> : isTeam ? <><b>Acompte non reçu.</b> Le devis est signé, mais le client n&apos;a pas encore payé. Le projet pourra avancer dès que son paiement sera confirmé.</> : <><b>Votre projet démarre dès réception de l&apos;acompte.</b> Vous pouvez le payer dans « Factures ».</>}</p>}
             {balanceState(p) === "a_payer" && <p className="mt-5 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">{isTeam ? <><b>Solde non reçu.</b> La facture est envoyée, le client ne l&apos;a pas encore réglée en entier.</> : <><b>Il reste le solde à régler.</b> Vous pouvez le payer dans « Factures ».</>}</p>}
             {isTeam && balanceState(p) === "a_facturer" && (
               <div className="mt-5 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">
@@ -757,32 +765,35 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
             const pct = i.amount ? Math.min(100, Math.round((i.paid / i.amount) * 100)) : 0;
             const pend = pendingOf(i);
             const ok = i.payments.filter((p) => p.status === "verifie");
+            const off = i.status === "annulee";
             return (
               <tr key={i.id}>
                 <td className="min-w-[180px]">
                   <b className="block font-mono text-[13px] text-nuit">{i.number}</b>
                   <span className="block text-[13px] text-nuit/70">{i.label}</span>
-                  <span className="text-xs text-nuit/45">À payer avant le {fdate(i.due)}</span>
+                  <span className="text-xs text-nuit/45">{off ? <>Annulée le {fdate(i.cancelled_at!)}{i.cancel_reason && <> · {i.cancel_reason}</>}</> : <>À payer avant le {fdate(i.due)}</>}</span>
                 </td>
                 {isTeam && <td className="max-w-[160px] truncate">{label(i.client_id)}</td>}
-                <td className="whitespace-nowrap text-right"><b className="font-display">{fcfa(i.amount)}</b></td>
+                <td className="whitespace-nowrap text-right"><b className={`font-display ${off ? "line-through opacity-60" : ""}`}>{fcfa(i.amount)}</b></td>
                 <td className="min-w-[150px]">
                   <div className="h-2 overflow-hidden rounded-full bg-lavande"><div className={`h-full rounded-full ${i.status === "payee" ? "bg-emerald-500" : "bg-violet"}`} style={{ width: `${pct}%` }} /></div>
-                  <div className="mt-1 text-xs text-nuit/60">{i.paid > 0 ? `${fcfa(i.paid)} reçu` : isTeam ? "Rien reçu" : "Rien payé"}{left > 0 && <> · <b className="text-nuit">reste {fcfa(left)}</b></>}</div>
+                  <div className="mt-1 text-xs text-nuit/60">{i.paid > 0 ? `${fcfa(i.paid)} reçu` : off ? "Rien à payer" : isTeam ? "Rien reçu" : "Rien payé"}{left > 0 && <> · <b className="text-nuit">reste {fcfa(left)}</b></>}</div>
                 </td>
                 <td>
                   {invoiceBadge(i)}
-                  {i.paid > i.amount && <div className="mt-1 text-xs font-semibold text-red-700">Trop-perçu : {fcfa(i.paid - i.amount)}</div>}
+                  {i.paid > (off ? 0 : i.amount) && <div className="mt-1 text-xs font-semibold text-red-700">Trop-perçu : {fcfa(i.paid - (off ? 0 : i.amount))}</div>}
                   {pend.length > 0 && <div className="mt-1 text-xs font-semibold text-[#8a5300]">{fcfa(sumOf(pend))} signalé{pend.length > 1 ? "s" : ""}, non confirmé{pend.length > 1 ? "s" : ""}</div>}
                 </td>
                 <td>
-                  <div className="flex items-center justify-end gap-2">
+                  <div className={isTeam ? "flex flex-col items-stretch gap-1.5" : "flex items-center justify-end gap-2"}>
                     {(ok.length > 0 || pend.length > 0) && (
                       <button className={`btn-ghost ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "payments", id: i.id })}>
                         <Receipt className="h-4 w-4" /> {isTeam && pend.length ? "Vérifier" : ok.length > 1 ? `Reçus (${ok.length})` : "Reçu"}
                       </button>
                     )}
                     {left > 0 && isTeam && <button className={`btn-ghost ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "cash", id: i.id })}><Wallet className="h-4 w-4" /> Espèces reçues</button>}
+                    {left > 0 && isTeam && !ok.length && !pend.length && !onlineNow(i) && <button className={`btn-ghost ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "cancelinv", id: i.id })}><Ban className="h-4 w-4" /> Annuler</button>}
+                    {off && isTeam && <button disabled={busy} className={`btn-ghost ${SM} whitespace-nowrap`} onClick={() => run(() => act("invoice.restore", { id: i.id }), "Facture réactivée, le client est prévenu")}><RotateCcw className="h-4 w-4" /> Réactiver</button>}
                     {left > 0 && !isTeam && <button className={`btn-spark ${SM} whitespace-nowrap`} onClick={() => setModal({ k: "howpay", id: i.id })}>Payer</button>}
                   </div>
                 </td>
@@ -798,7 +809,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
     const subs = data!.subscriptions;
     const active = subs.filter((s) => s.status === "actif");
     const next = active.map((s) => s.next_date || "").filter(Boolean).sort()[0];
-    const unpaid = data!.invoices.filter((i) => i.kind === "abonnement" && i.status !== "payee");
+    const unpaid = live.filter((i) => i.kind === "abonnement" && i.status !== "payee");
     const state = (s: Subscription) =>
       s.status === "actif" ? <>Prochaine facture le <b className="text-nuit">{fdate(s.next_date!)}</b></>
         : s.status === "pause" ? <>Plus rien n&apos;est facturé pour le moment</>
@@ -1109,7 +1120,7 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
     const name = (c: Profile) => c.company || c.full_name || "Sans nom";
     const since = (c: Profile) => (inTrash ? `Supprimé le ${fdate(c.deleted_at!)}` : `Depuis le ${fdate(c.created_at)}`);
     const stats = (c: Profile) => {
-      const inv = data!.invoices.filter((i) => i.client_id === c.id);
+      const inv = live.filter((i) => i.client_id === c.id);
       return { projects: data!.projects.filter((p) => p.client_id === c.id).length, billed: sumOf(inv), due: leftSum(inv) };
     };
     const avatar = (c: Profile) => (
@@ -1427,6 +1438,32 @@ export default function Workspace({ uid, initial }: { uid: string; initial: Data
             <button disabled={busy} className="btn-violet" onClick={() => run(() => act("sub.stop", { id: s.id }), "Abonnement arrêté").then((ok) => ok && close())}>Arrêter l&apos;abonnement</button>
             <button className="btn-ghost" onClick={close}>Garder l&apos;abonnement</button>
           </div>
+        </Dialog>
+      );
+    }
+    if (m.k === "cancelinv") {
+      const i = data!.invoices.find((x) => x.id === m.id);
+      if (!i) return null;
+      return (
+        <Dialog title={`Annuler la facture ${i.number}`} onClose={close}>
+          <InvoiceSummary inv={i} who={label(i.client_id)} />
+          <form className="mt-4" onSubmit={(e) => {
+            e.preventDefault();
+            run(() => act("invoice.cancel", { id: i.id, reason: String(new FormData(e.currentTarget).get("reason") || "") }), "Facture annulée, le client est prévenu").then((ok) => ok && close());
+          }}>
+            <label className="block text-sm font-semibold">Motif, visible par le client
+              <input name="reason" required minLength={3} maxLength={200} placeholder="Par exemple : geste commercial, erreur de montant" className="field mt-1.5" />
+            </label>
+            <p className="mt-3 rounded-xl bg-spark/15 px-4 py-3 text-[13px]">
+              Le client n&apos;aura plus rien à payer pour cette facture. Elle reste dans la liste, et vous pourrez la réactiver.
+              {i.kind === "abonnement" && <> L&apos;abonnement, lui, continue : la facture du mois suivant partira normalement.</>}
+              {i.kind === "acompte" && <> C&apos;est un acompte : le projet restera bloqué tant qu&apos;elle est annulée.</>}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button disabled={busy} className="btn-violet">Annuler la facture</button>
+              <button type="button" className="btn-ghost" onClick={close}>Garder la facture</button>
+            </div>
+          </form>
         </Dialog>
       );
     }

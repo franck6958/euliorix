@@ -2,6 +2,7 @@
 import { sendMail } from "./assistant";
 import { addDays, all, db, nextNumber, now, one, run, todayISO, uid } from "./db";
 import { emailTeam, notifyTeam, notifyUser } from "./notify";
+import { PUSH_WINDOW_MS, confirmOnline, refreshInvoice } from "./payments";
 import { fcfa, nextMonth, quotePlan, quoteSubscription, type QuoteLine } from "./platform";
 
 /** L'acompte de ce projet n'est pas encore entièrement reçu (seuls les paiements vérifiés comptent). */
@@ -32,7 +33,7 @@ export async function createBalance(projectId: string, auto: boolean): Promise<B
   if (await one("select id from invoices where quote_id = ? and kind = 'solde'", [q.id])) return "existe";
   if (auto) {
     const manual = await one<{ number: string }>(
-      "select number from invoices where client_id = ? and quote_id is null and lower(label) like '%solde%' and created_at >= ? limit 1",
+      "select number from invoices where client_id = ? and quote_id is null and status <> 'annulee' and lower(label) like '%solde%' and created_at >= ? limit 1",
       [q.client_id, q.signed_at ?? ""],
     );
     if (manual) {
@@ -49,6 +50,67 @@ export async function createBalance(projectId: string, auto: boolean): Promise<B
   if (!r.rowsAffected) return "existe";
   await notifyUser(q.client_id, "factures", `Facture ${number} disponible`, label, "factures");
   return "creee";
+}
+
+/* ---------- Annulation ---------- */
+
+/** Prévient le client dans son espace, et par e-mail s'il l'accepte. */
+async function tellClient(invoiceId: string, make: (i: { number: string; label: string; amount: number; due: string }) => { title: string; body: string; mail: string }) {
+  const i = await one<{ number: string; label: string; amount: number; due: string; client_id: string; email: string; full_name: string; company: string; notif_mail: number; deleted_at: string | null }>(
+    "select i.number, i.label, i.amount, i.due, i.client_id, p.email, p.full_name, p.company, p.notif_mail, p.deleted_at from invoices i join profiles p on p.id = i.client_id where i.id = ?", [invoiceId]);
+  if (!i || i.deleted_at) return;
+  const m = make(i);
+  await notifyUser(i.client_id, "factures", m.title, m.body, "factures");
+  if (Number(i.notif_mail) !== 1) return;
+  const name = i.full_name || i.company;
+  await sendMail(i.email, m.title, `Bonjour${name ? ` ${name}` : ""},\n\n${m.mail}\n\nL'équipe Euliorix`).catch(() => false);
+}
+
+/**
+ * Annule une facture : elle reste visible, avec son motif, mais n'est plus due. Renvoie un message si c'est impossible.
+ * Refusé dès que de l'argent est reçu ou en cours de vérification : on n'efface jamais un paiement.
+ */
+export async function cancelInvoice(id: string, reason: string): Promise<string | null> {
+  // Paiements en ligne sans réponse : l'un d'eux a peut-être abouti entre-temps.
+  const online = await all<{ id: string }>("select id from payments where invoice_id = ? and channel = 'saspay' and status = 'en_attente' order by created_at desc limit 5", [id]);
+  for (const p of online) await confirmOnline(p.id).catch(() => undefined);
+  const since = new Date(Date.now() - PUSH_WINDOW_MS).toISOString();
+  // Contrôle et annulation en une seule écriture : un paiement qui arrive au même moment ne peut pas se glisser entre les deux.
+  const r = await run(
+    `update invoices set status = 'annulee', cancelled_at = ?, cancel_reason = ? where id = ? and status <> 'annulee'
+       and not exists (select 1 from payments p where p.invoice_id = invoices.id and (p.status = 'verifie'
+         or (p.status = 'en_attente' and (p.channel = 'manuel' or p.created_at > ?))))`,
+    [now(), reason, id, since],
+  );
+  if (!r.rowsAffected) {
+    const i = await one<{ status: string }>("select status from invoices where id = ?", [id]);
+    if (!i) return "Facture introuvable";
+    if (i.status === "annulee") return "Cette facture est déjà annulée.";
+    if (await one("select id from payments where invoice_id = ? and status = 'verifie'", [id])) return "Vous avez déjà reçu de l'argent pour cette facture : elle ne peut plus être annulée.";
+    return "Un paiement est en cours de vérification sur cette facture. Confirmez-le ou refusez-le avant d'annuler.";
+  }
+  // Une relance encore en attente d'envoi n'a plus lieu d'être.
+  await run("update ai_drafts set status = 'ignore', sent_at = ? where status = 'brouillon' and ref_key in (?, ?)", [now(), `facture_retard:${id}`, `facture_echeance:${id}`]);
+  await tellClient(id, (i) => ({
+    title: `Facture ${i.number} annulée`,
+    body: `${i.label} : vous n'avez plus rien à payer pour cette facture. Motif : ${reason}`,
+    mail: `Votre facture ${i.number} est annulée : vous n'avez plus rien à payer pour elle.\n${i.label}, ${fcfa(Number(i.amount))}\n\nMotif : ${reason}`,
+  }));
+  return null;
+}
+
+/** Annulation faite par erreur : la facture redevient à payer, avec au moins 7 jours pour la régler. */
+export async function restoreInvoice(id: string): Promise<boolean> {
+  const soon = addDays(7);
+  const r = await run("update invoices set status = 'a_payer', cancelled_at = null, cancel_reason = '', due = case when due < ? then ? else due end where id = ? and status = 'annulee'", [soon, soon, id]);
+  if (!r.rowsAffected) return false;
+  await refreshInvoice(id); // un paiement a pu arriver pendant l'annulation
+  await tellClient(id, (i) => ({
+    title: `Facture ${i.number} de nouveau active`,
+    body: `${i.label} : l'annulation était une erreur, la facture est à régler avant le ${frDate(i.due)}.`,
+    mail: `L'annulation de votre facture ${i.number} était une erreur : elle est de nouveau active.\n${i.label}\n\nMontant : ${fcfa(Number(i.amount))}, à régler avant le ${frDate(i.due)}. Si vous l'avez déjà payée, ne tenez pas compte de ce message.`,
+  }));
+  return true;
 }
 
 /* ---------- Abonnements mensuels ---------- */
@@ -88,7 +150,7 @@ export async function startWithProject(projectId: string) {
 export async function lateMonths(id: string) {
   const r = await one<{ n: number }>(
     `select count(*) as n from invoices i where i.subscription_id = ? and i.due < ?
-       and i.amount > coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.status = 'verifie'), 0)`, [id, todayISO()]);
+       and i.status <> 'annulee' and i.amount > coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.status = 'verifie'), 0)`, [id, todayISO()]);
   return Number(r?.n ?? 0);
 }
 
